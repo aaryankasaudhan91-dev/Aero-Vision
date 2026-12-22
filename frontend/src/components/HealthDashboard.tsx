@@ -10,6 +10,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { aqiApi, hchoApi, fireApi } from '../services/api';
+import { formatValue } from '../lib/utils';
 import FilterBar from './FilterBar';
 
 interface HealthPoint {
@@ -26,12 +27,11 @@ export const HealthDashboard: React.FC = () => {
   const [selectedState, setSelectedState] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [citiesList, setCitiesList] = useState<string[]>([]);
-  const getYesterdayString = () => {
+  const getTodayString = () => {
     const d = new Date();
-    d.setDate(d.getDate() - 1);
     return d.toISOString().split('T')[0];
   };
-  const [selectedDate, setSelectedDate] = useState(getYesterdayString());
+  const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [loading, setLoading] = useState(false);
 
   // Raw data states
@@ -139,6 +139,7 @@ export const HealthDashboard: React.FC = () => {
     const hchoFactor = (hchoOverview.avg_hcho || 0) > 15 ? 1.15 : 1.0;
 
     return aqiObservations
+      .filter((obs: any) => obs.aqi != null)
       .map((obs: any) => {
         const lat = obs.cpcb_stations?.latitude;
         const lon = obs.cpcb_stations?.longitude;
@@ -172,11 +173,10 @@ export const HealthDashboard: React.FC = () => {
   const summaryMetrics = useMemo(() => {
     if (!computedPoints.length) {
       return {
-        avgRisk: 0,
-        maxRisk: 0,
-        populationAtRisk: '0M',
-        alertsCount: 0,
-        category: 'Nominal',
+        avgRisk: null,
+        maxRisk: null,
+        alertsCount: null,
+        category: 'Data unavailable',
       };
     }
 
@@ -184,11 +184,6 @@ export const HealthDashboard: React.FC = () => {
     const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
     const max = Math.max(...scores);
     const critical = scores.filter((s) => s >= 60).length;
-
-    let popEstimate = '12.4M';
-    if (critical > 50) popEstimate = '145.2M';
-    else if (critical > 20) popEstimate = '68.5M';
-    else if (critical > 5) popEstimate = '28.1M';
 
     let cat = 'Minimal Risk';
     if (avg >= 70) cat = 'Severe Health Emergency';
@@ -198,11 +193,15 @@ export const HealthDashboard: React.FC = () => {
     return {
       avgRisk: avg,
       maxRisk: max,
-      populationAtRisk: popEstimate,
       alertsCount: critical,
       category: cat,
     };
   }, [computedPoints]);
+
+  // Needs real HCHO data; without it there is no index to show
+  const satelliteAnomaly = hchoOverview.avg_hcho == null
+    ? null
+    : Math.min(100, fireRecords.length * 1.5 + hchoOverview.avg_hcho * 2.5);
 
   // Top 5 critical zones
   const criticalCities = useMemo(() => {
@@ -227,7 +226,7 @@ export const HealthDashboard: React.FC = () => {
 
   // Map 30-day trends into exposure indices
   const chartData = useMemo(() => {
-    return trends.map((t: any) => {
+    return trends.filter((t: any) => t.aqi != null).map((t: any) => {
       const aqi = t.aqi || 0;
       let baseRisk = 0;
       if (aqi <= 50) baseRisk = Math.round((aqi / 50) * 30);
@@ -271,7 +270,7 @@ export const HealthDashboard: React.FC = () => {
       />
 
       {/* Hero Alert Banner */}
-      {summaryMetrics.maxRisk >= 70 && (
+      {(summaryMetrics.maxRisk ?? 0) >= 70 && (
         <section className="glass-card bg-rose-50/70 border-rose-200 rounded-2xl p-5 flex items-center gap-5 shadow-xs relative overflow-hidden">
           <div className="w-12 h-12 rounded-xl bg-rose-100 flex items-center justify-center shrink-0 border border-rose-200">
             <span className="text-rose-600 text-2xl animate-pulse">⚠️</span>
@@ -305,9 +304,9 @@ export const HealthDashboard: React.FC = () => {
           </span>
           <div className="flex items-baseline gap-2 mt-3">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {summaryMetrics.avgRisk}
+              {formatValue(summaryMetrics.avgRisk)}
             </span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${getHealthRiskClass(summaryMetrics.avgRisk)} bg-slate-100`}>
+            <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${getHealthRiskClass(summaryMetrics.avgRisk ?? 0)} bg-slate-100`}>
               {summaryMetrics.category}
             </span>
           </div>
@@ -320,7 +319,7 @@ export const HealthDashboard: React.FC = () => {
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-rose-600 font-heading tracking-tight">
-              {summaryMetrics.maxRisk}
+              {formatValue(summaryMetrics.maxRisk)}
             </span>
             <span className="text-xs text-slate-500 block mt-1">Highest Localized Score</span>
           </div>
@@ -332,9 +331,9 @@ export const HealthDashboard: React.FC = () => {
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-amber-700 font-heading tracking-tight">
-              {summaryMetrics.populationAtRisk}
+              —
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Estimated Indian Exposure</span>
+            <span className="text-xs text-slate-500 block mt-1">Data unavailable: no population source</span>
           </div>
         </div>
 
@@ -344,7 +343,7 @@ export const HealthDashboard: React.FC = () => {
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-sky-700 font-heading tracking-tight">
-              {summaryMetrics.alertsCount}
+              {formatValue(summaryMetrics.alertsCount)}
             </span>
             <span className="text-xs text-slate-500 block mt-1">Nodes Above Exposure Threshold</span>
           </div>
@@ -409,12 +408,12 @@ export const HealthDashboard: React.FC = () => {
                       r="26"
                       stroke="currentColor"
                       strokeDasharray="163"
-                      strokeDashoffset={163 - (163 * (summaryMetrics.avgRisk || 30)) / 100}
+                      strokeDashoffset={163 - (163 * (summaryMetrics.avgRisk ?? 0)) / 100}
                       strokeWidth="4"
                     ></circle>
                   </svg>
                   <div className="absolute text-center">
-                    <p className="text-xs font-bold text-slate-900 font-mono">{summaryMetrics.avgRisk}%</p>
+                    <p className="text-xs font-bold text-slate-900 font-mono">{formatValue(summaryMetrics.avgRisk)}%</p>
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-2 text-center font-heading">Respiratory Stress</p>
@@ -432,13 +431,13 @@ export const HealthDashboard: React.FC = () => {
                       r="26"
                       stroke="currentColor"
                       strokeDasharray="163"
-                      strokeDashoffset={163 - (163 * (Math.min(100, (fireRecords.length * 1.5) + (hchoOverview.avg_hcho * 2.5 || 25)))) / 100}
+                      strokeDashoffset={163 - (163 * (satelliteAnomaly ?? 0)) / 100}
                       strokeWidth="4"
                     ></circle>
                   </svg>
                   <div className="absolute text-center">
                     <p className="text-xs font-bold text-slate-900 font-mono">
-                      {Math.round(Math.min(100, (fireRecords.length * 1.5) + (hchoOverview.avg_hcho * 2.5 || 25)))}%
+                      {formatValue(satelliteAnomaly, 0)}%
                     </p>
                   </div>
                 </div>

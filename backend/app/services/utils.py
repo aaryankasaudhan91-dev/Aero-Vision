@@ -6,6 +6,7 @@ from loguru import logger
 import math
 from app.database import supabase
 from app.config import get_settings
+from app.data_status import DataUnavailable, note_data_date
 
 settings = get_settings()
 
@@ -15,46 +16,10 @@ _recent_failures: Dict[str, datetime] = {}
 _COOLDOWN_SECONDS = 3600  # Do not re-attempt failed external endpoints for 1 hour
 
 def fetch_cpcb_observations(target_date: date):
-    """Fetch real CPCB ground observations from Data.gov.in for a target date."""
-    api_key = settings.DATA_GOV_IN_API_KEY
-    if not api_key or "resource" in api_key.lower():
-        logger.warning("No valid DATA_GOV_IN_API_KEY provided (must be an API key, not resource path). Skipping live fetch.")
-        return
-        
+    """Fetch the latest real CPCB station readings."""
+    from app.services.cpcb_feed import refresh
     try:
-        url = f"https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69?api-key={api_key}&format=json&limit=500"
-            
-        logger.info(f"Fetching real CPCB observations for {target_date}...")
-        import requests
-        resp = requests.get(url, timeout=5)
-        if resp.status_code == 200:
-            data = resp.json()
-            records = data.get("records", [])
-            if records:
-                logger.info(f"Successfully fetched {len(records)} CPCB records from Data.gov.in.")
-                # Format and store into Supabase
-                formatted = []
-                for r in records:
-                    station_id = r.get("station_id") or r.get("station") or r.get("id")
-                    observed = r.get("last_update") or r.get("timestamp") or f"{target_date}T12:00:00Z"
-                    if station_id:
-                        formatted.append({
-                            "station_id": str(station_id),
-                            "observed_at": observed,
-                            "aqi": int(float(r["aqi"])) if r.get("aqi") and str(r.get("aqi")).replace(".", "").isdigit() else None,
-                            "aqi_category": r.get("aqi_category") or r.get("air_quality_status") or "Moderate",
-                            "pm25": float(r["pm25"]) if r.get("pm25") else None,
-                            "pm10": float(r["pm10"]) if r.get("pm10") else None,
-                            "no2": float(r["no2"]) if r.get("no2") else None,
-                            "so2": float(r["so2"]) if r.get("so2") else None,
-                            "co": float(r["co"]) if r.get("co") else None,
-                            "o3": float(r["o3"]) if r.get("o3") else None,
-                        })
-                if formatted:
-                    chunk_size = 200
-                    for i in range(0, len(formatted), chunk_size):
-                        supabase.table("cpcb_observations").upsert(formatted[i:i+chunk_size]).execute()
-                    logger.info(f"Ingested {len(formatted)} real CPCB observations into database.")
+        refresh()
     except Exception as e:
         logger.error(f"Error fetching real cpcb_observations: {e}")
         _recent_failures["cpcb_observations"] = datetime.now()
@@ -128,8 +93,13 @@ def fetch_fire_records(target_date: date):
         _recent_failures["fire_records"] = datetime.now()
 
 def fetch_meteorological_data(target_date: date):
-    """Fetch real meteorological data."""
-    logger.info(f"Skipping mock meteorological data generation for {target_date}. Real data must be ingested via scheduled pipeline using CDS_API_KEY.")
+    """Fetch the latest real wind and weather."""
+    from app.services.weather_feed import refresh
+    try:
+        refresh()
+    except Exception as e:
+        logger.error(f"Error fetching real meteorological_data: {e}")
+        _recent_failures["meteorological_data"] = datetime.now()
 
 def _background_seed_worker(table_name: str, target_date: date):
     """Worker executing background ingestion without blocking user web requests."""
@@ -244,12 +214,25 @@ def find_nearest_date(table_name: str, date_column: str, target_date: date, filt
             # If the closest data is more than 1 day old, trigger background seed without blocking
             if abs((target_date - nearest).days) > 1:
                 check_and_seed_date_data(table_name, target_date)
+            note_data_date(target_date, nearest)
             return nearest
             
         # Fallback: if no records at all in DB, schedule background seed and return target_date
         check_and_seed_date_data(table_name, target_date)
         return target_date
 
+    except DataUnavailable:
+        raise
     except Exception as e:
         logger.error(f"Error finding nearest date in {table_name}: {e}")
         return target_date
+
+
+def latest_window(
+    table_name: str, date_column: str, start: date, end: date, filters: Optional[Dict[str, Any]] = None
+) -> tuple:
+    """Return the requested range, or the same-length range ending at the latest real data before it."""
+    nearest = find_nearest_date(table_name, date_column, end, filters)
+    if nearest < start:
+        return nearest - (end - start), nearest
+    return start, end

@@ -21,7 +21,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <span className="text-sm font-heading font-bold text-slate-900 tracking-wide">Project AeroVision</span>
             </div>
             <p className="text-slate-500 text-xs leading-relaxed">
-              National-Scale Geospatial Atmospheric Telemetry & Surface AQI Prediction Platform over India. Ingesting Sentinel-5P TROPOMI, CPCB CAAQMS sensors, and ERA5 weather dynamics.
+              National-Scale Geospatial Atmospheric Telemetry & Surface AQI Prediction Platform over India. Ingesting Sentinel-5P TROPOMI, CPCB CAAQMS sensors, and Open-Meteo weather.
             </p>
             <div className="flex items-center gap-2 text-[10px] text-teal-700 font-mono">
               <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse"></span>
@@ -70,7 +70,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('weather')}
                   className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
-                  FourCastNet Weather Forecasts
+                  7-Day Weather Forecasts
                 </button>
               </li>
             </ul>

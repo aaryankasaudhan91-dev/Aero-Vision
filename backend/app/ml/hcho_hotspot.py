@@ -94,10 +94,6 @@ class HCHOHotspotDetector:
                 h["season"] = season
                 h["region_name"] = self._identify_region(h.get("centroid_lat"), h.get("centroid_lon"))
                 h["state"] = self._identify_state(h.get("centroid_lat"), h.get("centroid_lon"), stations_list)
-                if "centroid_lat" in h and "latitude" not in h:
-                    h["latitude"] = h["centroid_lat"]
-                if "centroid_lon" in h and "longitude" not in h:
-                    h["longitude"] = h["centroid_lon"]
 
             if hotspots:
                 batch = hotspots[:200]  # Limit batch size
@@ -277,7 +273,7 @@ class HCHOHotspotDetector:
 
         for i in range(n):
             # Compute exact Haversine distance in km
-            distances = haversine_distance_vector(df_agg.iloc[i]["latitude"], df_agg.iloc[i]["longitude"], lats, lons)
+            distances = haversine_distance_vector(lats[i], lons[i], lats, lons)
             neighbors = (distances > 0) & (distances <= 50.0)
             if neighbors.sum() == 0:
                 continue
@@ -313,8 +309,8 @@ class HCHOHotspotDetector:
                     hotspots.append({
                         "hotspot_date": str(df["observed_date"].iloc[0]),
                         "period_type": "seasonal",
-                        "centroid_lat": round(float(df_agg.iloc[i]["latitude"]), 4),
-                        "centroid_lon": round(float(df_agg.iloc[i]["longitude"]), 4),
+                        "centroid_lat": round(float(lats[i]), 4),
+                        "centroid_lon": round(float(lons[i]), 4),
                         "mean_hcho": round(float(df_agg.iloc[i]["value"]), 6),
                         "z_score": round(float(z_score), 4),
                         "p_value": round(float(p_value), 6),

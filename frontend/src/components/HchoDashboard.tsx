@@ -10,6 +10,7 @@ import {
   ResponsiveContainer
 } from 'recharts';
 import { hchoApi } from '../services/api';
+import { formatValue } from '../lib/utils';
 import FilterBar from './FilterBar';
 
 interface LiveEvent {
@@ -50,10 +51,10 @@ export const HchoDashboard: React.FC = () => {
     observation_date: getTodayString(),
   });
 
-  const [metrics, setMetrics] = useState({
-    avg_hcho: 0,
-    hotspot_count: 0,
-    highest_region: 'N/A',
+  const [metrics, setMetrics] = useState<{ avg_hcho: number | null; hotspot_count: number | null; highest_region: string }>({
+    avg_hcho: null,
+    hotspot_count: null,
+    highest_region: 'Data unavailable',
   });
   const [hotspots, setHotspots] = useState<any[]>([]);
   const [trends, setTrends] = useState<any[]>([]);
@@ -106,9 +107,9 @@ export const HchoDashboard: React.FC = () => {
         if (liveRes.data) {
           const d = liveRes.data;
           setMetrics({
-            avg_hcho: d.avg_hcho || 0,
-            hotspot_count: d.hotspot_count || (d.hotspots ? d.hotspots.length : 0),
-            highest_region: d.highest_region || 'N/A',
+            avg_hcho: d.avg_hcho ?? null,
+            hotspot_count: d.avg_hcho == null ? null : d.hotspot_count ?? null,
+            highest_region: d.highest_region || 'Data unavailable',
           });
 
           if (d.hotspots && d.hotspots.length > 0) {
@@ -117,11 +118,11 @@ export const HchoDashboard: React.FC = () => {
               ? d.hotspots.filter((h: any) => !h.detection_method || h.detection_method.toLowerCase() === selectedMethod.toLowerCase())
               : d.hotspots;
             setHotspots(filteredHotspots.length > 0 ? filteredHotspots : d.hotspots);
+          } else {
+            setHotspots([]);
           }
 
-          if (d.live_events && d.live_events.length > 0) {
-            setLiveEvents(d.live_events);
-          }
+          setLiveEvents(d.live_events || []);
 
           setSatelliteInfo({
             satellite: d.satellite || 'Sentinel-5P (TROPOMI)',
@@ -153,9 +154,9 @@ export const HchoDashboard: React.FC = () => {
         });
         if (overviewRes.data) {
           setMetrics({
-            avg_hcho: overviewRes.data.avg_hcho || 0,
-            hotspot_count: overviewRes.data.hotspot_count || 0,
-            highest_region: overviewRes.data.highest_region || 'N/A',
+            avg_hcho: overviewRes.data.avg_hcho ?? null,
+            hotspot_count: overviewRes.data.avg_hcho == null ? null : overviewRes.data.hotspot_count ?? null,
+            highest_region: overviewRes.data.highest_region && overviewRes.data.highest_region !== 'N/A' ? overviewRes.data.highest_region : 'Data unavailable',
           });
         }
 
@@ -344,12 +345,12 @@ export const HchoDashboard: React.FC = () => {
           <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading flex items-center justify-between">
             <span>Mean HCHO Column Density</span>
             <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800">
-              LIVE TELEMETRY
+              OBSERVED {satelliteInfo.observation_date}
             </span>
           </span>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {(metrics.avg_hcho * 1e5).toFixed(2)}
+              {formatValue(metrics.avg_hcho === null ? null : metrics.avg_hcho * 1e5, 2)}
             </span>
             <span className="text-xs font-mono text-slate-500 font-semibold">× 10⁻⁵ mol/m²</span>
           </div>
@@ -369,7 +370,7 @@ export const HchoDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {metrics.hotspot_count}
+              {formatValue(metrics.hotspot_count)}
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-rose-50 text-rose-700 border border-rose-200">
               Active Nodes

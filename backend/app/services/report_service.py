@@ -14,7 +14,9 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_JUSTIFY, TA_CENTER, TA_LEFT
 from reportlab.pdfgen import canvas
 
+from app.data_status import DataUnavailable, mark_unavailable
 from app.database import supabase
+from app.services.aqi_service import latest_per_station
 from app.schemas import ReportRequest
 
 
@@ -194,17 +196,17 @@ class ReportService:
         
         # 1. AQI Observations
         try:
-            query = supabase.table("cpcb_observations").select("aqi, city, state").order("observed_at", desc=True).limit(100)
-            aqi_data = (await asyncio.to_thread(query.execute)).data or []
+            query = supabase.table("cpcb_observations").select("station_id, aqi, observed_at, cpcb_stations!inner(city, state)").order("observed_at", desc=True).limit(1000)
+            aqi_data = latest_per_station((await asyncio.to_thread(query.execute)).data or [])
             if aqi_data:
                 aqis = [r["aqi"] for r in aqi_data if r.get("aqi") is not None]
                 if aqis:
                     avg_aqi = sum(aqis) / len(aqis)
                     max_aqi = max(aqis)
-                    cities = [r["city"] for r in aqi_data if r.get("city")]
+                    cities = [r["cpcb_stations"]["city"] for r in aqi_data if (r.get("cpcb_stations") or {}).get("city")]
                     unique_cities = list(set(cities))
                     context_parts.append(
-                        f"Air Quality Index (AQI) Observations (last 100 observations):\n"
+                        f"Air Quality Index (AQI) Observations (latest reading from {len(aqis)} stations, {aqi_data[0]['observed_at'][:10]}):\n"
                         f"- Average AQI: {avg_aqi:.1f}\n"
                         f"- Maximum AQI: {max_aqi}\n"
                         f"- Active Reporting Cities: {len(unique_cities)} (e.g., {', '.join(unique_cities[:5])})\n"
@@ -270,6 +272,9 @@ class ReportService:
         
         # Gather real environmental context from database
         db_context = await self._gather_db_context()
+        if not db_context.strip():
+            mark_unavailable()
+            raise DataUnavailable("No real data to report on")
 
         # Run section compilations using Gemini (or fallback locally if key missing / quota error)
         if "abstract" in request.include_sections:
@@ -323,57 +328,6 @@ class ReportService:
         """Returns standard download status and schema configuration (kept for backward compatibility)."""
         report = await self.get_report(report_id)
         return {"report_id": report_id, "pdf_path": report.get("pdf_path"), "status": report.get("status")}
-
-    def _generate_default_sections(self, report: Dict) -> Dict[str, str]:
-        """Provides rigorous, domain-specific default sections for initial or pre-seeded research reports."""
-        title = report.get("title", "Atmospheric Environmental Assessment")
-        abstract = report.get("abstract", "")
-        return {
-            "introduction": (
-                f"Tropospheric trace gas concentrations and surface criteria air pollutants exert direct impacts "
-                f"on regional climate forcing and human respiratory epidemiology across South Asia. This investigation, "
-                f"titled '{title}', assesses multi-sensor satellite retrievals and ground telemetry "
-                f"to understand dynamic spatio-temporal boundary conditions over the Indian subcontinent.\n\n"
-                f"Continuous ambient air quality monitoring stations (CAAQMS) deployed by the Central Pollution Control Board (CPCB) "
-                f"provide critical high-frequency in-situ observations. However, significant geographical heterogeneity in sensor deployment "
-                f"demands the integration of polar-orbiting remote sensing platforms to achieve synoptic spatial coverage."
-            ),
-            "datasets": (
-                "- **Sentinel-5P TROPOMI**: Formaldehyde (HCHO) and nitrogen dioxide (NO2) total and tropospheric column densities retrieved at 3.5 x 5.5 km2 spatial resolution.\n"
-                "- **NASA VIIRS / MODIS**: Active fire thermal anomaly products (SNPP 375m I-band) quantifying Fire Radiative Power (FRP in Megawatts) and biomass burning emissions.\n"
-                "- **CPCB CAAQMS**: Ground monitoring network measuring criteria pollutants (PM2.5, PM10, SO2, NOx, CO, and surface Ozone) at 15-minute sampling frequencies.\n"
-                "- **ECMWF ERA5 Reanalysis**: Planetary Boundary Layer Height (PBLH), 10m horizontal wind vectors (u10, v10), 850 hPa advection fields, relative humidity, and surface temperature."
-            ),
-            "methodology": (
-                "1. **Geospatial Harmonization**: Pixel extraction and bilinear regridding of Sentinel-5P L2 swath products to an equal-area 0.05-degree Indian terrestrial grid.\n"
-                "2. **Atmospheric Correction**: Filtering cloud radiative fractions exceeding 0.3 to remove aerosol obscuration and boundary reflectance distortions.\n"
-                "3. **Dual-AI Fusion Architecture**: Ensemble modeling leveraging Gradient Boosted Regressors (LightGBM/XGBoost) and Deep Neural Networks to derive surface concentrations from columnar integrals.\n"
-                "4. **Lagrangian Trajectory Analysis**: Forward and backward wind advection tracking at 500m AGL to delineate cross-border transboundary pollution corridors."
-            ),
-            "results": (
-                "Synoptic evaluation reveals substantial spatial clustering in volatile organic compounds and fine particulates:\n\n"
-                "- Elevated formaldehyde (HCHO) vertical column densities (> 18 x 10^15 molec/cm^2) strongly correlate with petrochemical refinery zones, industrial corridors, and intense seasonal agricultural stubble burning events.\n"
-                "- In the Indo-Gangetic Plain (IGP), wintertime shallow boundary layer heights (< 450 m) combined with low wind speeds (< 1.5 m/s) generate severe stagnation events, driving PM2.5 concentrations beyond the national ambient ceiling.\n"
-                "- NASA VIIRS thermal detections exhibit a Pearson correlation coefficient (r = 0.78) with downwind episodic AQI degradations across northwestern urban receptors."
-            ),
-            "discussion": (
-                "The empirical concordance between satellite-retrieved precursor densities and surface CAAQMS observations "
-                "underscores the efficacy of satellite-guided atmospheric intelligence. Discrepancies primarily emerge during monsoon convective scavenging "
-                "and heavy wintertime fog events where optical cloud masking limits nadir remote sensing availability.\n\n"
-                "Cross-validation demonstrates that combining physical meteorological variables with chemical transport indicators achieves a coefficient of determination (R^2 = 0.84) across diverse Indian physiographic zones."
-            ),
-            "conclusion": (
-                "AeroVision's integrated Earth Observation and Machine Learning framework successfully bridges the spatial divide "
-                "between sparse point-source surface analyzers and synoptic satellite constellations. The continuous pipeline provides actionable, "
-                "evidence-based intelligence for environmental regulators, public health agencies, and policy planners formulating National Clean Air Programme (NCAP) interventions."
-            ),
-            "references": (
-                "1. De Smedt, I., et al. (2018). Algorithm theoretical baseline for formaldehyde retrievals from TROPOMI on Sentinel-5 Precursor. *Atmospheric Measurement Techniques*, 11(4), 2417-2439.\n"
-                "2. Central Pollution Control Board (CPCB) (2025). *National Ambient Air Quality Monitoring Programme Guidelines and Network Performance Report*. New Delhi, India.\n"
-                "3. Schroeder, W., et al. (2014). The New VIIRS 375 m active fire detection data product: Algorithm description and initial assessment. *Remote Sensing of Environment*, 143, 85-96.\n"
-                "4. Indian Space Research Organisation (ISRO SAC) (2026). *Satellite Remote Sensing Applications for Air Quality Monitoring and Environmental Dynamics*. Ahmedabad, India."
-            )
-        }
 
     async def download_report_pdf(self, report_id: int) -> Optional[io.BytesIO]:
         """Compiles the database report sections into a beautifully typeset binary PDF file using ReportLab."""
@@ -533,10 +487,9 @@ class ReportService:
 
         sections_order = ["introduction", "methodology", "datasets", "results", "discussion", "conclusion", "references"]
         
-        # If content has no sections (e.g. seeded initial reports), synthesize publication-quality sections
         has_sections = any(bool(report_content.get(sec)) for sec in sections_order)
         if not has_sections:
-            report_content = self._generate_default_sections(report)
+            report_content = {"results": "Data unavailable: this report has no stored content."}
 
         for idx, sec in enumerate(sections_order, 1):
             sec_text = report_content.get(sec)
@@ -577,7 +530,8 @@ class ReportService:
             f"Please write a comprehensive, highly rigorous, and peer-reviewed style content for the section: {section.upper()}.\n"
             f"Guidelines:\n"
             f"- Use precise scientific terminology (e.g., column density, tropospheric boundary layer, advection-diffusion, radiative forcing, Pearson correlation).\n"
-            f"- Refer to the provided database statistics (like average AQI, peak values, fire detections, and model performance scores) to make the text realistic and grounded in observations.\n"
+            f"- Refer to the provided database statistics (like average AQI, peak values, fire detections, and model performance scores) to ground the text in observations.\n"
+            f"- Use only the numbers provided above. Never invent or estimate values. If data for a topic is missing, write 'Data unavailable' for it.\n"
             f"- Do not use generic placeholders. Write real sentences and insert LaTeX-style math symbols if relevant (e.g. \\sigma, R^2, \\mu g/m^3).\n"
             f"- Format in clean Markdown. Avoid outputting the section title (we will insert it ourselves).\n"
             f"- Write only the body of this section. Be detailed, authoritative, and scientific."

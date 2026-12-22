@@ -13,7 +13,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi"/>
   <img alt="React" src="https://img.shields.io/badge/Frontend-React%2019-61dafb?style=flat-square&logo=react"/>
   <img alt="Three.js" src="https://img.shields.io/badge/3D%20WebGL-Three.js-black?style=flat-square&logo=three.js"/>
-  <img alt="Supabase" src="https://img.shields.io/badge/Database-Supabase%20%2B%20SQLite%20Fallback-3ecf8e?style=flat-square&logo=supabase"/>
+  <img alt="Supabase" src="https://img.shields.io/badge/Database-Supabase-3ecf8e?style=flat-square&logo=supabase"/>
   <img alt="Status" src="https://img.shields.io/badge/Status-Live%20Production-10b981?style=flat-square"/>
 </p>
 
@@ -36,18 +36,18 @@
 
 | Module | Description |
 |---|---|
-| 🌍 **AQI Overview** | National air quality coverage from 29 CPCB ground stations with spatial IDW interpolation and continuous wind streamlines |
+| 🌍 **AQI Overview** | National air quality coverage from 560+ CPCB ground stations with spatial IDW interpolation and continuous wind streamlines |
 | 📊 **Pollutant Maps** | Per-pollutant concentration charts for PM2.5, PM10, NO2, SO2, CO, O3 evaluated against CPCB NAQI safety standards |
 | 🏥 **Health Impact System** | Real-time public health exposure risk scoring (0–100) combining ground AQI, active fires, and satellite HCHO density |
 | 🔥 **HCHO Hotspots & Real-Time Stream** | TROPOMI satellite HCHO column density anomaly detection (DBSCAN, Getis-Ord Gi*, Moran's I) with **live telemetry polling (`/api/hcho/live`)** and ranked active clusters |
 | 🌐 **Interactive 2D/3D Mapping** | Dual-engine mapping: Leaflet 2D with IDW raster overlay + Three.js 3D WebGL with India vector boundary masking, continuous animated atmospheric wind streamlines, smooth camera lerp, and full-screen portal |
 | 🛰️ **Fire Correlation** | NASA FIRMS active fire radiative power (FRP) data with HCHO emission correlation and Pearson coefficient analysis |
-| 💨 **Transport Analysis** | ERA5 wind vector field visualization, Lagrangian back-trajectory analysis, and inter-regional pollutant source attribution |
-| 🌦️ **Weather Dynamics** | 7-day FourCastNet AI weather forecasts with boundary layer height, temperature, wind, and humidity layers |
+| 💨 **Transport Analysis** | Open-Meteo wind vector field visualization, Lagrangian back-trajectory analysis, and inter-regional pollutant source attribution |
+| 🌦️ **Weather Dynamics** | 7-day Open-Meteo weather forecasts with boundary layer height, temperature, wind, and humidity layers |
 | 🧠 **AI Insights** | Google Gemini-powered automated scientific anomaly detection, executive summaries, and domain-specific advisories |
 | 📝 **Research Reports** | Peer-quality PDF scientific reports with auto-generated methodology, analysis charts, and instant export |
 | 🔄 **Real-Time Sync Engine** | Header telemetry indicator, 15-second dashboard refresh, and dedicated 5s/10s/30s live stream polling cadence |
-| 🛡️ **Resilient Hybrid Database** | Cloud Supabase (PostgreSQL + PostGIS) with seamless offline fallback to embedded SQLite (`aerovision.db`) |
+| 🛡️ **Honest Data Availability** | No sample data: if live data can't be read, the site says so and shows the last real data with its date |
 
 ---
 
@@ -75,7 +75,7 @@ aero-vision/
 │   │   │   ├── hcho.py             # TROPOMI HCHO satellite data
 │   │   │   ├── fire.py             # NASA FIRMS active fires
 │   │   │   ├── transport.py        # Wind vector & trajectory
-│   │   │   ├── weather.py          # FourCastNet forecast grids
+│   │   │   ├── weather.py          # Forecast grids
 │   │   │   ├── insights.py         # AI-generated alerts
 │   │   │   └── reports.py          # PDF report generation
 │   │   ├── services/               # Business logic & DB queries
@@ -187,10 +187,10 @@ The dashboard surfaces:
 |---|---|
 | API Framework | FastAPI 0.115 + Uvicorn |
 | Language | Python 3.11+ |
-| Database | Supabase (PostgreSQL + PostGIS) with SQLite Local Fallback |
+| Database | Supabase (PostgreSQL + PostGIS) |
 | Geospatial | GeoPandas, Rasterio, Shapely, pyproj, Google Earth Engine |
 | ML/AI | scikit-learn, XGBoost, TensorFlow, PyTorch |
-| Data Ingestion | NASA FIRMS, CDS/ERA5, Sentinel-5P NRTI TROPOMI |
+| Data Ingestion | CPCB public feed, NASA FIRMS, Open-Meteo, Sentinel-5P NRTI TROPOMI |
 | Spatial Stats | PySAL (libpysal, esda — DBSCAN, Getis-Ord Gi*, Moran's I) |
 | PDF | ReportLab |
 | Logging | Loguru |
@@ -213,7 +213,7 @@ The dashboard surfaces:
 ### Prerequisites
 - Python 3.11+
 - Node.js 20+
-- A Supabase project (URL + anon key) or offline local SQLite fallback
+- A Supabase project (URL + service role key)
 - Google Earth Engine service account credentials (optional for live GEE fetch)
 
 ### 1. Clone the Repository
@@ -292,9 +292,9 @@ npm run build
 | `GET` | `/api/fire/` | Active fire overview |
 | `GET` | `/api/fire/records` | NASA FIRMS fire detections |
 | `GET` | `/api/fire/correlation` | Fire ↔ HCHO correlation analysis |
-| `GET` | `/api/transport/wind-vectors` | ERA5 wind field grid |
+| `GET` | `/api/transport/wind-vectors` | Open-Meteo wind field grid |
 | `GET` | `/api/transport/source-attribution` | Back-trajectory pollutant attribution |
-| `GET` | `/api/weather/forecast` | FourCastNet AI weather grid |
+| `GET` | `/api/weather/forecast` | Weather forecast grid |
 | `GET` | `/api/insights/` | AI-generated environmental alerts |
 | `POST` | `/api/insights/generate` | Trigger new Gemini AI insight generation |
 | `POST` | `/api/reports/generate` | Generate & download a scientific PDF report |
@@ -302,25 +302,26 @@ npm run build
 
 ---
 
-## 🗄️ Resilient Hybrid Database Architecture
+## 🗄️ Database and Data Availability
 
-AeroVision incorporates a fail-safe data persistence layer:
+AeroVision only shows real data:
 
 1. **Cloud Production Layer (Supabase PostgreSQL + PostGIS)**:
    - Full spatial indexing (`geometry(Point, 4326)`).
    - Real-time row subscriptions and centralized cloud persistence.
-2. **Local Engine Fallback (`aerovision.db`)**:
-   - High-performance embedded SQLite database managed by `LocalQueryExecutor`.
-   - **Auto-Schema Evolution**: Dynamically adds missing statistical columns (`centroid_lat`, `centroid_lon`, `max_hcho`, `z_score`, `p_value`) at runtime.
-   - Ensures continuous offline execution and uninterrupted academic demonstrations during network drops.
+2. **Local file (`aerovision.db`)**:
+   - Keeps the last real API responses, alert signups and the email outbox. It never holds sample data.
+3. **When data is missing**:
+   - The site shows a notice and the last real data with its date, or "Data unavailable" if there is none.
+   - API responses carry an `X-Data-Status` header: `previous`, `saved`, `empty` or `unavailable` (HTTP 503).
 
 | Table | Description |
 |---|---|
-| `cpcb_stations` | 29 real CPCB monitoring nodes with lat/lon, city, state |
+| `cpcb_stations` | CPCB monitoring stations with lat/lon, city, state |
 | `aqi_observations` | Daily/hourly AQI readings per station |
 | `tropomi_products` | Sentinel-5P TROPOMI HCHO column measurements |
 | `fire_records` | NASA FIRMS active fire detections (geocoded to Indian states) |
-| `weather_forecasts` | FourCastNet model output grid |
+| `meteorological_data` | Daily wind and weather grid |
 | `ai_insights` | Gemini-generated alert records |
 | `reports` | Generated report metadata & PDF storage |
 
@@ -353,6 +354,7 @@ The UI is built on the **Atmospheric Intelligence** design system generated via 
 | `GEE_KEY_PATH` | Path to GEE credentials JSON |
 | `NASA_FIRMS_API_KEY` | NASA FIRMS active fire API key |
 | `APP_ENV` | `development` or `production` |
+| `ADMIN_API_KEY` | Secret for private alert endpoints, sent as `X-Admin-Key` (locked if empty) |
 | `CORS_ORIGINS` | Comma-separated list of allowed frontend origins |
 | `KEEP_ALIVE_ENABLED` | Enable automated free keep-alive workaround (`true`/`false`) |
 | `KEEP_ALIVE_INTERVAL_MINUTES` | Keep-alive ping frequency in minutes (default: `10`) |
@@ -370,11 +372,10 @@ The UI is built on the **Atmospheric Intelligence** design system generated via 
 
 | Source | Dataset | Update Frequency |
 |---|---|---|
-| CPCB India | Ground AQI observations (PM2.5, PM10, NO2, SO2, CO, O3) | Hourly |
+| CPCB India | Ground AQI observations (PM2.5, PM10, NO2, SO2, CO, O3) | 3-hourly |
 | NASA FIRMS | Active fire radiative power (MODIS/VIIRS) | Near real-time |
 | ESA Sentinel-5P / TROPOMI | HCHO column density (NRTI & Offline L2/L3 products) | Real-time stream / Daily |
-| ECMWF ERA5 | Wind fields, boundary layer height | 6-hourly |
-| NVIDIA FourCastNet | 7-day AI weather forecast grids | On-demand |
+| Open-Meteo (CC BY 4.0) | Wind, temperature, humidity, boundary layer height, 7-day forecast | 6-hourly |
 
 ---
 
@@ -382,7 +383,7 @@ The UI is built on the **Atmospheric Intelligence** design system generated via 
 
 This project is an **Academic Student Research Project** led by **Aaryan Kasaudhan, Akshay Paswan, and Jitendra Choudhary** (<a href="mailto:aaryankasaudhan91@gmail.com">aaryankasaudhan91@gmail.com</a>) for educational, scientific, and non-commercial public interest research.
 
-Atmospheric datasets are sourced from open satellite and public observation networks (ESA Copernicus Sentinel-5P, NASA FIRMS, CPCB India, and ECMWF). All rights to underlying satellite data belong to their respective agencies.
+Atmospheric datasets are sourced from open satellite and public observation networks (ESA Copernicus Sentinel-5P, NASA FIRMS, CPCB India, and Open-Meteo). All rights to underlying satellite data belong to their respective agencies.
 
 ---
 

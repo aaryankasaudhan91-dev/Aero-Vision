@@ -11,6 +11,7 @@ import {
   Legend
 } from 'recharts';
 import { fireApi } from '../services/api';
+import { formatValue } from '../lib/utils';
 import FilterBar from './FilterBar';
 
 export const FireDashboard: React.FC = () => {
@@ -23,11 +24,10 @@ export const FireDashboard: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(getYesterdayString());
   const [loading, setLoading] = useState(false);
 
-  const [metrics, setMetrics] = useState({
-    fire_count: 0,
-    avg_frp: 0,
-    correlation_r: 0,
-    lag_days: 0,
+  const [metrics, setMetrics] = useState<{ fire_count: number | null; avg_frp: number | null; correlation_r: number | null }>({
+    fire_count: null,
+    avg_frp: null,
+    correlation_r: null,
   });
   const [fires, setFires] = useState<any[]>([]);
   const [chartData, setChartData] = useState<any[]>([]);
@@ -79,27 +79,25 @@ export const FireDashboard: React.FC = () => {
       setChartData(tSeries);
 
       // Calculate Pearson correlation coefficient (r) dynamically
-      let r = 0;
-      if (tSeries && tSeries.length > 1) {
-        const x = tSeries.map((d: any) => d.fire_count || 0);
-        const y = tSeries.map((d: any) => d.mean_hcho || 0);
-        const n = tSeries.length;
-        const sumX = x.reduce((a: number, b: number) => a + b, 0);
-        const sumY = y.reduce((a: number, b: number) => a + b, 0);
-        const sumXSq = x.reduce((a: number, b: number) => a + b * b, 0);
-        const sumYSq = y.reduce((a: number, b: number) => a + b * b, 0);
-        const pSum = x.map((val: number, idx: number) => val * y[idx]).reduce((a: number, b: number) => a + b, 0);
-        const num = pSum - (sumX * sumY / n);
-        const den = Math.sqrt((sumXSq - (sumX * sumX) / n) * (sumYSq - (sumY * sumY) / n));
-        r = den !== 0 ? parseFloat((num / den).toFixed(2)) : 0;
+      // using only days that have both real fire and HCHO data
+      let r: number | null = null;
+      const paired = tSeries.filter((d: any) => d.mean_hcho != null && d.fire_count > 0);
+      if (paired.length > 2) {
+        const x = paired.map((d: any) => d.fire_count);
+        const y = paired.map((d: any) => d.mean_hcho);
+        const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+        const mx = mean(x);
+        const my = mean(y);
+        const sum = (fn: (i: number) => number) => x.reduce((a: number, _: number, i: number) => a + fn(i), 0);
+        const den = Math.sqrt(sum((i) => (x[i] - mx) ** 2) * sum((i) => (y[i] - my) ** 2));
+        if (den > 0) r = parseFloat((sum((i) => (x[i] - mx) * (y[i] - my)) / den).toFixed(2));
       }
 
       if (overviewRes.data) {
         setMetrics({
-          fire_count: overviewRes.data.total_fires || 0,
-          avg_frp: overviewRes.data.avg_frp || 0,
-          correlation_r: r || 0.65,
-          lag_days: r > 0.4 ? 1 : 0,
+          fire_count: overviewRes.data.total_fires ?? null,
+          avg_frp: overviewRes.data.avg_frp ?? null,
+          correlation_r: r,
         });
       }
 
@@ -156,7 +154,7 @@ export const FireDashboard: React.FC = () => {
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {metrics.fire_count}
+              {formatValue(metrics.fire_count)}
             </span>
             <span className="text-xs text-slate-500 block mt-1">MODIS + VIIRS Active Nodes</span>
           </div>
@@ -168,7 +166,7 @@ export const FireDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold text-amber-700 font-heading tracking-tight">
-              {metrics.avg_frp}
+              {formatValue(metrics.avg_frp)}
             </span>
             <span className="text-xs font-mono text-slate-500 font-semibold">MW (FRP)</span>
           </div>
@@ -181,10 +179,10 @@ export const FireDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold text-sky-700 font-heading tracking-tight">
-              {metrics.correlation_r}
+              {formatValue(metrics.correlation_r)}
             </span>
             <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-              {metrics.correlation_r > 0.6 ? 'Strong' : 'Moderate'}
+              {metrics.correlation_r === null ? 'Not enough data' : Math.abs(metrics.correlation_r) > 0.6 ? 'Strong' : Math.abs(metrics.correlation_r) > 0.3 ? 'Moderate' : 'Weak'}
             </span>
           </div>
           <span className="text-xs text-slate-500 block mt-1">Pearson statistical covariance</span>
@@ -196,9 +194,9 @@ export const FireDashboard: React.FC = () => {
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-teal-700 font-heading tracking-tight">
-              +{metrics.lag_days}d
+              —
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Downwind plume arrival offset</span>
+            <span className="text-xs text-slate-500 block mt-1">Data unavailable: not measured yet</span>
           </div>
         </div>
       </div>

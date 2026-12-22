@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     RESEND_FROM_EMAIL: str = "AeroVision Alerts <onboarding@resend.dev>"
 
+    # ── Admin key for private alert endpoints (sent as X-Admin-Key; locked if empty) ──
+    ADMIN_API_KEY: str = ""
+
     # ── Application ──
     APP_ENV: str = "development"
     APP_HOST: str = "0.0.0.0"

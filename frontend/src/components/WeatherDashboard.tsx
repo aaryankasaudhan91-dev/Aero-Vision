@@ -20,7 +20,7 @@ const variables = [
 ];
 
 const getVariableBadge = (id: string, val: number) => {
-  if (val === 0) return { label: 'Awaiting Data', color: 'bg-slate-100 text-slate-600 border-slate-200' };
+  if (val === 0) return { label: 'Data unavailable', color: 'bg-slate-100 text-slate-600 border-slate-200' };
   switch (id) {
     case 'temperature_2m':
       if (val < 18) return { label: 'Cool Ambient', color: 'bg-blue-50 text-blue-700 border-blue-200' };
@@ -166,29 +166,10 @@ export const WeatherDashboard: React.FC = () => {
           end_date: forecastDays[forecastDays.length - 1],
           variable: selectedVariable,
         });
-        if (trendRes.data && Array.isArray(trendRes.data) && trendRes.data.length > 0) {
-          setTrendData(trendRes.data);
-        } else {
-          // Compute baseline trajectory from real current stats if range query has partial coverage
-          const fallbackAvg = curStats.avg || 0;
-          const formatted = forecastDays.map((d) => ({
-            date: d.split('-').slice(1).join('/'),
-            Delhi: parseFloat(Number(fallbackAvg * 1.04).toFixed(1)),
-            Mumbai: parseFloat(Number(fallbackAvg * 0.98).toFixed(1)),
-            Bengaluru: parseFloat(Number(fallbackAvg * 0.92).toFixed(1)),
-          }));
-          setTrendData(formatted);
-        }
+        setTrendData(Array.isArray(trendRes.data) ? trendRes.data : []);
       } catch (err) {
-        console.warn("Trend endpoint fallback to client extrapolation:", err);
-        const fallbackAvg = curStats.avg || 0;
-        const formatted = forecastDays.map((d) => ({
-          date: d.split('-').slice(1).join('/'),
-          Delhi: parseFloat(Number(fallbackAvg * 1.04).toFixed(1)),
-          Mumbai: parseFloat(Number(fallbackAvg * 0.98).toFixed(1)),
-          Bengaluru: parseFloat(Number(fallbackAvg * 0.92).toFixed(1)),
-        }));
-        setTrendData(formatted);
+        console.warn('Weather trends unavailable:', err);
+        setTrendData([]);
       }
 
     } catch (err) {
@@ -215,6 +196,7 @@ export const WeatherDashboard: React.FC = () => {
       await loadDashboardData();
     } catch (err) {
       console.error("Error triggering forecast:", err);
+      alert('The forecast could not be updated. No new weather data is available.');
     } finally {
       setTriggering(false);
     }
@@ -251,7 +233,7 @@ export const WeatherDashboard: React.FC = () => {
             )}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            AI-driven weather forecast model integration powered by NVIDIA FourCastNet & ERA5 ECMWF.
+            Real 7-day forecast from Open-Meteo.com. Values are daily averages over India.
           </p>
         </div>
         <button
@@ -259,11 +241,11 @@ export const WeatherDashboard: React.FC = () => {
           disabled={triggering || loading}
           className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all duration-200 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
         >
-          {triggering ? '⚡ Simulating Forecast...' : '🔄 Run FourCastNet AI'}
+          {triggering ? '⚡ Requesting Forecast...' : '🔄 Update Forecast'}
         </button>
       </div>
 
-      {/* 4 Interactive FourCastNet Variable Cards */}
+      {/* 4 Interactive Variable Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 perspective-1000">
         {variables.map((v) => {
           const isSelected = selectedVariable === v.id;
@@ -289,7 +271,7 @@ export const WeatherDashboard: React.FC = () => {
                   </span>
                   <div>
                     <span className="text-[10px] text-slate-500 block font-heading uppercase font-bold tracking-wider">
-                      FourCastNet
+                      Daily average
                     </span>
                     <span className="text-sm font-bold text-slate-900 mt-0.5 block font-heading">
                       {v.name}
@@ -364,7 +346,7 @@ export const WeatherDashboard: React.FC = () => {
               </div>
             ) : (
               <p className="text-slate-700 text-xs mt-2 leading-relaxed italic">
-                "{commentary || 'No AI commentary generated for this variable.'}"
+                "{commentary || 'Data unavailable'}"
               </p>
             )}
           </div>
@@ -406,7 +388,7 @@ export const WeatherDashboard: React.FC = () => {
         <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[420px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3 px-2">
             <h3 className="text-sm font-heading font-bold text-slate-900">
-              FourCastNet AI Spatial Forecast Map
+              Weather Forecast Map
             </h3>
             <span className="text-xs text-sky-700 font-semibold font-mono uppercase tracking-wider">
               {activeVar.name} ({activeVar.unit})
@@ -429,19 +411,19 @@ export const WeatherDashboard: React.FC = () => {
             <div className="glass-card p-3.5 rounded-xl text-center border border-slate-200/90 shadow-2xs">
               <span className="text-[9px] uppercase font-bold text-slate-500 block font-heading">Min</span>
               <span className="text-base font-bold text-sky-700 mt-1 block font-mono">
-                {stats.min.toFixed(1)}{activeVar.unit}
+                {formatVariableValue(activeVar.id, stats.min)}{activeVar.unit}
               </span>
             </div>
             <div className="glass-card p-3.5 rounded-xl text-center border border-sky-200 bg-sky-50/40 shadow-2xs">
               <span className="text-[9px] uppercase font-bold text-sky-700 block font-heading">Mean</span>
               <span className="text-base font-bold text-sky-900 mt-1 block font-mono">
-                {stats.avg.toFixed(1)}{activeVar.unit}
+                {formatVariableValue(activeVar.id, stats.avg)}{activeVar.unit}
               </span>
             </div>
             <div className="glass-card p-3.5 rounded-xl text-center border border-slate-200/90 shadow-2xs">
               <span className="text-[9px] uppercase font-bold text-slate-500 block font-heading">Max</span>
               <span className="text-base font-bold text-amber-700 mt-1 block font-mono">
-                {stats.max.toFixed(1)}{activeVar.unit}
+                {formatVariableValue(activeVar.id, stats.max)}{activeVar.unit}
               </span>
             </div>
           </div>

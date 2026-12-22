@@ -15,7 +15,22 @@ import {
   Radar
 } from 'recharts';
 import { transportApi } from '../services/api';
+import { formatValue } from '../lib/utils';
 import FilterBar from './FilterBar';
+
+interface TransportMetrics {
+  avg_speed: number | null;
+  wind_dir: number | null;
+  dist_km: number | null;
+  primary_source: string;
+}
+
+const NO_METRICS: TransportMetrics = {
+  avg_speed: null,
+  wind_dir: null,
+  dist_km: null,
+  primary_source: 'Data unavailable',
+};
 
 export const TransportDashboard: React.FC = () => {
   const [selectedState, setSelectedState] = useState('');
@@ -23,12 +38,7 @@ export const TransportDashboard: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [loading, setLoading] = useState(false);
 
-  const [metrics, setMetrics] = useState({
-    avg_speed: 0,
-    wind_dir: 0,
-    dist_km: 0,
-    primary_source: 'N/A',
-  });
+  const [metrics, setMetrics] = useState<TransportMetrics>(NO_METRICS);
   const [windVectors, setWindVectors] = useState<any[]>([]);
   const [trajectory, setTrajectory] = useState<any[]>([]);
   const [radarData, setRadarData] = useState<any[]>([]);
@@ -79,17 +89,22 @@ export const TransportDashboard: React.FC = () => {
       if (overviewRes.data && overviewRes.data.length > 0) {
         const item = overviewRes.data[0];
         setMetrics({
-          avg_speed: item.wind_speed || 0,
-          wind_dir: item.wind_direction || 0,
-          dist_km: item.transport_distance_km || 0,
-          primary_source: item.source_region || 'N/A',
+          avg_speed: item.wind_speed ?? null,
+          wind_dir: item.wind_direction ?? null,
+          dist_km: item.transport_distance_km ?? null,
+          primary_source: item.source_region || 'Data unavailable',
         });
       } else if (vectors.length > 0) {
         const speeds = vectors.map((v: any) => v.speed).filter((s: any) => s !== undefined);
         const avgSpeed = speeds.length > 0 ? speeds.reduce((a: number, b: number) => a + b, 0) / speeds.length : 0.0;
 
         const dirs = vectors.map((v: any) => v.direction).filter((d: any) => d !== undefined);
-        const avgDir = dirs.length > 0 ? dirs.reduce((a: number, b: number) => a + b, 0) / dirs.length : 0.0;
+        // Compass directions wrap at 360°, so average them as vectors
+        const rad = dirs.map((d: number) => (d * Math.PI) / 180);
+        const avgDir = (Math.atan2(
+          rad.reduce((a: number, d: number) => a + Math.sin(d), 0),
+          rad.reduce((a: number, d: number) => a + Math.cos(d), 0)
+        ) * 180 / Math.PI + 360) % 360;
 
         const distKm = avgSpeed * 86.4;
 
@@ -97,8 +112,10 @@ export const TransportDashboard: React.FC = () => {
           avg_speed: avgSpeed,
           wind_dir: Math.round(avgDir),
           dist_km: distKm,
-          primary_source: selectedState || 'Indo-Gangetic Air Corridor',
+          primary_source: 'Data unavailable',
         });
+      } else {
+        setMetrics(NO_METRICS);
       }
 
       // 3. Get Source Attribution & Back-Trajectory
@@ -137,12 +154,7 @@ export const TransportDashboard: React.FC = () => {
 
     } catch (err) {
       console.error("Error fetching transport data:", err);
-      setMetrics({
-        avg_speed: 0,
-        wind_dir: 0,
-        dist_km: 0,
-        primary_source: 'N/A',
-      });
+      setMetrics(NO_METRICS);
       setWindVectors([]);
       setTrajectory([]);
       setRadarData([]);
@@ -196,7 +208,7 @@ export const TransportDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {metrics.avg_speed.toFixed(1)}
+              {formatValue(metrics.avg_speed, 1)}
             </span>
             <span className="text-xs font-mono text-slate-500 font-semibold">m/s</span>
           </div>
@@ -209,10 +221,10 @@ export const TransportDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-4xl font-extrabold text-amber-700 font-heading tracking-tight">
-              {metrics.wind_dir}°
+              {formatValue(metrics.wind_dir)}°
             </span>
             <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-              {getWindDirectionLabel(metrics.wind_dir)}
+              {metrics.wind_dir === null ? 'Data unavailable' : getWindDirectionLabel(metrics.wind_dir)}
             </span>
           </div>
           <span className="text-xs text-slate-500 block mt-1">Prevailing compass azimuth</span>
@@ -224,7 +236,7 @@ export const TransportDashboard: React.FC = () => {
           </span>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold text-sky-700 font-heading tracking-tight">
-              {metrics.dist_km.toFixed(0)}
+              {formatValue(metrics.dist_km, 0)}
             </span>
             <span className="text-xs font-mono text-slate-500 font-semibold">km / day</span>
           </div>
@@ -270,7 +282,7 @@ export const TransportDashboard: React.FC = () => {
                 ...windVectors.filter((_, idx) => idx % 25 === 0).map((vec: any) => ({
                   latitude: vec.lat,
                   longitude: vec.lon,
-                  value: vec.speed || 10,
+                  value: vec.speed,
                   label: `Wind Grid: ${vec.direction}° (${vec.speed} m/s)`,
                   state: 'Meteorological Grid',
                   color: '#0d9488',

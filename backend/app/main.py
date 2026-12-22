@@ -6,10 +6,13 @@ Surface AQI & HCHO Hotspot Detection over India.
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+import asyncio
 from loguru import logger
 
 from app.config import get_settings
+from app.data_status import data_status_middleware
 from app.routers import aqi, hcho, fire, transport, insights, reports, weather, alerts, keepalive
+from app.services.live_refresh import refresh_forever
 from app.services.keep_alive_service import keep_alive_service
 
 settings = get_settings()
@@ -24,8 +27,11 @@ async def lifespan(app: FastAPI):
 
     # Launch automated free keep-alive workaround (prevents 15-min free tier inactivity sleep)
     keep_alive_service.start()
+    refresh_task = asyncio.create_task(refresh_forever())
 
     yield
+
+    refresh_task.cancel()
 
     # Graceful shutdown of background keep-alive worker
     await keep_alive_service.stop()
@@ -58,6 +64,9 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     return response
+
+# Marks saved or missing data so the site never shows it as live
+app.middleware("http")(data_status_middleware)
 
 # ── Dynamic CORS Configuration (No hardcoded URLs) ──
 cors_origins = settings.cors_origins_list

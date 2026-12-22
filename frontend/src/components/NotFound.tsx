@@ -18,7 +18,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
 
   const recommendedDestinations = [
     { id: 'aqi', title: 'AQI Overview', icon: '🌍', desc: 'Real-time air quality index & monitoring' },
-    { id: 'transport', title: 'Wind & Transport', icon: '💨', desc: 'Real-time ERA5 wind streamlines & vectors' },
+    { id: 'transport', title: 'Wind & Transport', icon: '💨', desc: 'Open-Meteo wind streamlines & vectors' },
     { id: 'weather', title: 'Weather Dynamics', icon: '🌦️', desc: 'Atmospheric boundary layer & forecast' },
     { id: 'hcho', title: 'HCHO Hotspots', icon: '🔥', desc: 'Sentinel-5P formaldehyde plume detection' },
     { id: 'fire', title: 'Fire Correlation', icon: '🛰️', desc: 'Thermal anomalies & stubble burn tracking' },

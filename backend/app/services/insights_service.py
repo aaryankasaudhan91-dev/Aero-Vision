@@ -3,7 +3,12 @@
 import asyncio
 import json
 import re
+from datetime import datetime, timezone
+
+import httpx
+from loguru import logger
 from typing import Optional, List, Dict, Any
+from app.data_status import DataUnavailable
 from app.database import supabase
 from app.config import get_settings
 
@@ -13,271 +18,160 @@ settings = get_settings()
 class InsightsService:
     """Service for generating, persisting, and retrieving scientific insights."""
 
-    async def generate_live_insights(self) -> List[Dict]:
-        """Aggregates active telemetry data and triggers Gemini to compile 4 detailed scientific insights."""
-        # 1. Fetch real-time environmental context
-        aqi_stats = {"avg_aqi": 145.0, "max_aqi": 250, "cities": ["Delhi", "Noida", "Gurugram"]}
-        try:
-            query = supabase.table("cpcb_observations").select("aqi, city").order("observed_at", desc=True).limit(50)
-            aqi_res = (await asyncio.to_thread(query.execute)).data or []
-            if aqi_res:
-                aqis = [r["aqi"] for r in aqi_res if r.get("aqi") is not None]
-                cities = list(set([r["city"] for r in aqi_res if r.get("city")]))
-                if aqis:
-                    aqi_stats["avg_aqi"] = sum(aqis) / len(aqis)
-                    aqi_stats["max_aqi"] = max(aqis)
-                if cities:
-                    aqi_stats["cities"] = cities
-        except Exception as e:
-            print(f"Error fetching AQI context for insights: {e}")
+    async def _gather_context(self) -> Dict[str, str]:
+        """Describe the latest real readings, keyed by the insight type they support."""
 
-        fire_stats = {"fire_count": 12, "avg_frp": 32.5, "states": ["Punjab", "Haryana"]}
-        try:
-            query = supabase.table("fire_records").select("frp, state").order("detected_at", desc=True).limit(50)
-            fire_res = (await asyncio.to_thread(query.execute)).data or []
-            if fire_res:
-                frps = [r["frp"] for r in fire_res if r.get("frp") is not None]
-                states = list(set([r["state"] for r in fire_res if r.get("state")]))
-                fire_stats["fire_count"] = len(fire_res)
-                if frps:
-                    fire_stats["avg_frp"] = sum(frps) / len(frps)
-                if states:
-                    fire_stats["states"] = states
-        except Exception as e:
-            print(f"Error fetching fire context for insights: {e}")
+        async def latest(table: str, columns: str, date_column: str, **filters):
+            query = supabase.table(table).select(columns)
+            for column, value in filters.items():
+                query = query.eq(column, value)
+            # Forecasts reach into the future; describe only what has happened
+            query = query.lte(date_column, f"{datetime.now(timezone.utc):%Y-%m-%d}T23:59:59" if date_column == "observed_at"
+                              else f"{datetime.now(timezone.utc):%Y-%m-%d}")
+            rows = (await asyncio.to_thread(query.order(date_column, desc=True).limit(1000).execute)).data or []
+            return [r for r in rows if r[date_column] == rows[0][date_column]]
 
-        hcho_stats = {"avg_hcho": 1.45e-4, "max_hcho": 2.9e-4}
-        try:
-            query = supabase.table("tropomi_products").select("column_value").eq("product_type", "HCHO").order("observed_date", desc=True).limit(50)
-            hcho_res = (await asyncio.to_thread(query.execute)).data or []
-            if hcho_res:
-                hcho_vals = [r["column_value"] for r in hcho_res if r.get("column_value") is not None]
-                if hcho_vals:
-                    hcho_stats["avg_hcho"] = sum(hcho_vals) / len(hcho_vals)
-                    hcho_stats["max_hcho"] = max(hcho_vals)
-        except Exception as e:
-            print(f"Error fetching HCHO context for insights: {e}")
+        context = {}
 
-        weather_stats = {"avg_wind": 4.1}
-        try:
-            query = supabase.table("meteorological_data").select("wind_speed").eq("source", "FourCastNet").limit(50)
-            weather_res = (await asyncio.to_thread(query.execute)).data or []
-            if weather_res:
-                winds = [r["wind_speed"] for r in weather_res if r.get("wind_speed") is not None]
-                if winds:
-                    weather_stats["avg_wind"] = sum(winds) / len(winds)
-        except Exception as e:
-            print(f"Error fetching weather context for insights: {e}")
+        rows = [r for r in await latest("cpcb_observations", "aqi, observed_at, cpcb_stations!inner(city)", "observed_at")
+                if r.get("aqi") is not None]
+        if rows:
+            aqis = [r["aqi"] for r in rows]
+            rows.sort(key=lambda r: r["aqi"], reverse=True)
+            cities = list(dict.fromkeys(r["cpcb_stations"]["city"] for r in rows))
+            context["aqi_trend"] = (
+                f"Ground AQI (latest {rows[0]['observed_at'][:10]}, {len(rows)} stations): average {sum(aqis) / len(aqis):.1f}, "
+                f"max {max(aqis)}, highest in: {', '.join(cities[:4])}."
+            )
 
-        # Compile data text block
-        data_block = (
-            f"Ground AQI observations: Average AQI={aqi_stats['avg_aqi']:.1f}, Max AQI={aqi_stats['max_aqi']} across cities: {', '.join(aqi_stats['cities'][:4])}.\n"
-            f"Active Biomass Burning: {fire_stats['fire_count']} fires detected with avg FRP of {fire_stats['avg_frp']:.1f} MW, located in: {', '.join(fire_stats['states'][:3])}.\n"
-            f"TROPOMI HCHO column levels: average={hcho_stats['avg_hcho']:.2e} mol/m², max={hcho_stats['max_hcho']:.2e} mol/m².\n"
-            f"FourCastNet Winds: average wind speed={weather_stats['avg_wind']:.1f} m/s.\n"
+        rows = [r for r in await latest("tropomi_products", "column_value, observed_date", "observed_date", product_type="HCHO")
+                if r.get("column_value") is not None]
+        if rows:
+            values = [r["column_value"] for r in rows]
+            context["hotspot"] = (
+                f"TROPOMI HCHO (latest {rows[0]['observed_date']}, {len(values)} readings): "
+                f"average {sum(values) / len(values):.2e} mol/m², max {max(values):.2e} mol/m²."
+            )
+
+        rows = await latest("fire_records", "frp, state, detected_date", "detected_date")
+        if rows:
+            frps = [r["frp"] for r in rows if r.get("frp") is not None]
+            states = sorted({r["state"] for r in rows if r.get("state") and r["state"] != "Unknown"})
+            text = f"Active fires (latest {rows[0]['detected_date']}): {len(rows)} detections"
+            if frps:
+                text += f", average FRP {sum(frps) / len(frps):.1f} MW"
+            if states:
+                text += f", states: {', '.join(states[:3])}"
+            context["fire_impact"] = text + "."
+
+        rows = [r for r in await latest("meteorological_data", "wind_speed_10m, observed_date", "observed_date")
+                if r.get("wind_speed_10m") is not None]
+        if rows:
+            winds = [r["wind_speed_10m"] for r in rows]
+            context["transport"] = f"Winds (latest {rows[0]['observed_date']}): average {sum(winds) / len(winds):.1f} m/s."
+
+        return context
+
+    @staticmethod
+    def _build_prompt(context: Dict[str, str], types: List[str]) -> str:
+        data_block = "\n".join(context[t] for t in types)
+        return (
+            f"Based only on the environmental data below, write exactly {len(types)} scientific environmental "
+            f"insight(s), one for each of these types: {', '.join(types)}.\n\n"
+            f"Environmental Data:\n{data_block}\n\n"
+            f"Use only numbers, dates and places given in the data. Never invent or estimate values.\n"
+            f"Return a raw JSON list with no markdown formatting. Each object must contain these exact keys:\n"
+            f"- 'insight_type': one of {types}\n"
+            f"- 'title': A short title (4-6 words)\n"
+            f"- 'summary': A 1-2 sentence technical explanation referencing numbers and dates from the data.\n"
+            f"- 'detailed_text': A 1-2 sentence mitigation or policy action recommendation.\n"
+            f"- 'severity': one of ['info', 'warning', 'critical']\n"
+            f"- 'region': The affected region, or 'India' if the data does not name one\n"
         )
 
-        api_key = settings.NVIDIA_API_KEY
-        is_nvidia_active = api_key and "placeholder" not in api_key.lower()
-        is_gemini_active = settings.GEMINI_API_KEY and "placeholder" not in settings.GEMINI_API_KEY.lower()
-        insights_list = []
+    @staticmethod
+    def _parse_json(text: str) -> List[Dict]:
+        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+        return json.loads(text)
 
-        # 1. Dual-AI Generation: If both APIs are active, orchestrate them to write different sections
-        if is_nvidia_active and is_gemini_active:
+    async def _ask_nvidia(self, prompt: str) -> List[Dict]:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}", "Accept": "application/json"},
+                json={
+                    "model": "meta/llama-3.1-70b-instruct",
+                    "messages": [
+                        {"role": "system", "content": "You are a professional environmental data analyst. Return ONLY raw JSON, without backticks or markdown code block formatting."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.1,
+                    "max_tokens": 1000,
+                },
+                timeout=12.0,
+            )
+        resp.raise_for_status()
+        return self._parse_json(resp.json()["choices"][0]["message"]["content"])
+
+    async def _ask_gemini(self, prompt: str) -> List[Dict]:
+        from google import genai
+
+        client = genai.Client(api_key=settings.GEMINI_API_KEY)
+        response = await asyncio.to_thread(
+            client.models.generate_content, model="gemini-2.5-flash", contents=prompt
+        )
+        return self._parse_json(response.text)
+
+    async def generate_live_insights(self) -> List[Dict]:
+        """Have AI describe the latest real readings. Topics without real data are skipped."""
+        context = await self._gather_context()
+        if not context:
+            logger.info("No real data available, so no insights were generated.")
+            return []
+
+        def configured(key: str) -> bool:
+            return bool(key) and "placeholder" not in key.lower()
+
+        providers = []
+        if configured(settings.NVIDIA_API_KEY):
+            providers.append(self._ask_nvidia)
+        if configured(settings.GEMINI_API_KEY):
+            providers.append(self._ask_gemini)
+
+        types = list(context)
+        insights_list: List[Dict] = []
+
+        # With both providers, each writes half of the insights
+        if len(providers) == 2 and len(types) > 1:
+            half = (len(types) + 1) // 2
             try:
-                import httpx
-                from google import genai
-                from loguru import logger
-                
-                # Part A: NVIDIA LLaMA 3.1 NIM (aqi_trend, hotspot)
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                }
-                nvidia_prompt = (
-                    f"Based on the environmental data below, write exactly 2 distinct scientific environmental insights "
-                    f"(one for 'aqi_trend' and one for 'hotspot').\n\n"
-                    f"Environmental Data:\n{data_block}\n\n"
-                    f"You must return the result as a raw JSON list with no markdown formatting tags (no ```json code blocks). "
-                    f"The JSON schema must be a list of objects, each containing these exact keys:\n"
-                    f"- 'insight_type': one of ['aqi_trend', 'hotspot']\n"
-                    f"- 'title': A short title (4-6 words)\n"
-                    f"- 'summary': A 1-2 sentence highly technical scientific explanation referencing numbers from the data.\n"
-                    f"- 'detailed_text': A 1-2 sentence mitigation or policy action recommendation.\n"
-                    f"- 'severity': one of ['info', 'warning', 'critical']\n"
-                    f"- 'region': The affected region (e.g., 'Indo-Gangetic Plain', 'Central India', 'North India')\n"
-                )
-                
-                nvidia_insights = []
-                async with httpx.AsyncClient() as client:
-                    resp = await client.post(
-                        "https://integrate.api.nvidia.com/v1/chat/completions",
-                        headers=headers,
-                        json={
-                            "model": "meta/llama-3.1-70b-instruct",
-                            "messages": [
-                                {"role": "system", "content": "You are a professional environmental data analyst. Return ONLY raw JSON, without backticks or markdown code block formatting."},
-                                {"role": "user", "content": nvidia_prompt}
-                            ],
-                            "temperature": 0.1,
-                            "max_tokens": 600
-                        },
-                        timeout=12.0
-                    )
-                    if resp.status_code == 200:
-                        text = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                        if text.startswith("```"):
-                            text = re.sub(r"^```(?:json)?\n", "", text)
-                            text = re.sub(r"\n```$", "", text)
-                        nvidia_insights = json.loads(text.strip())
-                        logger.info("Successfully generated dual insights (Part 1/2: aqi_trend, hotspot) using NVIDIA LLaMA 3.1 NIM.")
-                    else:
-                        raise RuntimeError("NVIDIA NIM call failed in dual mode")
-
-                # Part B: Google Gemini AI (fire_impact, transport)
-                gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                gemini_prompt = (
-                    f"Based on the environmental data below, write exactly 2 distinct scientific environmental insights "
-                    f"(one for 'fire_impact' and one for 'transport').\n\n"
-                    f"Environmental Data:\n{data_block}\n\n"
-                    f"You must return the result as a raw JSON list with no markdown formatting tags (no ```json code blocks). "
-                    f"The JSON schema must be a list of objects, each containing these exact keys:\n"
-                    f"- 'insight_type': one of ['fire_impact', 'transport']\n"
-                    f"- 'title': A short title (4-6 words)\n"
-                    f"- 'summary': A 1-2 sentence highly technical scientific explanation referencing numbers from the data.\n"
-                    f"- 'detailed_text': A 1-2 sentence mitigation or policy action recommendation.\n"
-                    f"- 'severity': one of ['info', 'warning', 'critical']\n"
-                    f"- 'region': The affected region (e.g., 'Indo-Gangetic Plain', 'Central India', 'North India')\n"
-                )
-                
-                gemini_insights = []
-                response = await asyncio.to_thread(
-                    gemini_client.models.generate_content,
-                    model='gemini-2.5-flash',
-                    contents=gemini_prompt,
-                )
-                text = response.text.strip()
-                if text.startswith("```"):
-                    text = re.sub(r"^```(?:json)?\n", "", text)
-                    text = re.sub(r"\n```$", "", text)
-                gemini_insights = json.loads(text.strip())
-                logger.info("Successfully generated dual insights (Part 2/2: fire_impact, transport) using Google Gemini AI.")
-                
-                insights_list = nvidia_insights + gemini_insights
+                for ask, part in zip(providers, (types[:half], types[half:])):
+                    insights_list += await ask(self._build_prompt(context, part))
             except Exception as e:
-                from loguru import logger
-                logger.error(f"Dual AI insights generation failed: {e}. Falling back to single-provider workflow.")
+                logger.error(f"Dual AI insights generation failed: {e}. Trying one provider at a time.")
                 insights_list = []
 
-        # 2. Single-provider workflow (Fallback or when only one key is configured)
-        if not insights_list:
-            if is_nvidia_active:
-                try:
-                    import httpx
-                    from loguru import logger
-                    headers = {
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                        "Accept": "application/json"
-                    }
-                    prompt = (
-                        f"Based on the environmental data below, write exactly 4 distinct scientific environmental insights "
-                        f"(one for each type: 'aqi_trend', 'hotspot', 'fire_impact', 'transport').\n\n"
-                        f"Environmental Data:\n{data_block}\n\n"
-                        f"You must return the result as a raw JSON list with no markdown formatting tags (no ```json code blocks). "
-                        f"The JSON schema must be a list of objects, each containing these exact keys:\n"
-                        f"- 'insight_type': one of ['aqi_trend', 'hotspot', 'fire_impact', 'transport']\n"
-                        f"- 'title': A short title (4-6 words)\n"
-                        f"- 'summary': A 1-2 sentence highly technical scientific explanation referencing numbers from the data.\n"
-                        f"- 'detailed_text': A 1-2 sentence mitigation or policy action recommendation.\n"
-                        f"- 'severity': one of ['info', 'warning', 'critical']\n"
-                        f"- 'region': The affected region (e.g., 'Indo-Gangetic Plain', 'Central India', 'North India')\n"
-                    )
-                    async with httpx.AsyncClient() as client:
-                        resp = await client.post(
-                            "https://integrate.api.nvidia.com/v1/chat/completions",
-                            headers=headers,
-                            json={
-                                "model": "meta/llama-3.1-70b-instruct",
-                                "messages": [
-                                    {"role": "system", "content": "You are a professional environmental data analyst. Return ONLY raw JSON, without backticks or markdown code block formatting."},
-                                    {"role": "user", "content": prompt}
-                                ],
-                                "temperature": 0.1,
-                                "max_tokens": 1000
-                            },
-                            timeout=12.0
-                        )
-                        if resp.status_code == 200:
-                            text = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                            if text.startswith("```"):
-                                text = re.sub(r"^```(?:json)?\n", "", text)
-                                text = re.sub(r"\n```$", "", text)
-                            insights_list = json.loads(text.strip())
-                            logger.info("Successfully generated all insights using NVIDIA LLaMA 3.1 NIM.")
-                        else:
-                            raise RuntimeError("NVIDIA NIM call failed in single-provider mode")
-                except Exception as e:
-                    from loguru import logger
-                    logger.error(f"NVIDIA NIM single-provider insights failed: {e}. Trying Gemini...")
-                    is_nvidia_active = False
-
-            if not is_nvidia_active:
-                if is_gemini_active:
-                    try:
-                        from google import genai
-                        from loguru import logger
-                        client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                        prompt = (
-                            f"Based on the environmental data below, write exactly 4 distinct scientific environmental insights "
-                            f"(one for each type: 'aqi_trend', 'hotspot', 'fire_impact', 'transport').\n\n"
-                            f"Environmental Data:\n{data_block}\n\n"
-                            f"You must return the result as a raw JSON list with no markdown formatting tags (no ```json code blocks). "
-                            f"The JSON schema must be a list of objects, each containing these exact keys:\n"
-                            f"- 'insight_type': one of ['aqi_trend', 'hotspot', 'fire_impact', 'transport']\n"
-                            f"- 'title': A short title (4-6 words)\n"
-                            f"- 'summary': A 1-2 sentence highly technical scientific explanation referencing numbers from the data.\n"
-                            f"- 'detailed_text': A 1-2 sentence mitigation or policy action recommendation.\n"
-                            f"- 'severity': one of ['info', 'warning', 'critical']\n"
-                            f"- 'region': The affected region (e.g., 'Indo-Gangetic Plain', 'Central India', 'North India')\n"
-                        )
-                        
-                        response = await asyncio.to_thread(
-                            client.models.generate_content,
-                            model='gemini-2.5-flash',
-                            contents=prompt,
-                        )
-                        
-                        text = response.text.strip()
-                        if text.startswith("```"):
-                            text = re.sub(r"^```(?:json)?\n", "", text)
-                            text = re.sub(r"\n```$", "", text)
-                        insights_list = json.loads(text.strip())
-                        logger.info("Successfully generated all insights using Google Gemini AI.")
-                    except Exception as e:
-                        from loguru import logger
-                        logger.error(f"Gemini insights generation error: {e}.")
-                        insights_list = []
-                else:
-                    insights_list = []
-
-        # Clear old database insights and insert fresh ones
-        try:
-            delete_query = supabase.table("ai_insights").delete().neq("id", 0)
-            await asyncio.to_thread(delete_query.execute)
+        for ask in providers:
             if insights_list:
-                # Remove id field if present to let database autoincrement
-                for item in insights_list:
-                    if "id" in item:
-                        del item["id"]
-                insert_query = supabase.table("ai_insights").insert(insights_list)
-                await asyncio.to_thread(insert_query.execute)
-        except Exception as e:
-            print(f"Error persisting insights to database: {e}")
+                break
+            try:
+                insights_list = await ask(self._build_prompt(context, types))
+            except Exception as e:
+                logger.error(f"Insights generation failed: {e}")
+
+        # Replace stored insights only once new ones exist
+        if insights_list:
+            for item in insights_list:
+                item.pop("id", None)
+            try:
+                await asyncio.to_thread(supabase.table("ai_insights").delete().neq("id", 0).execute)
+                await asyncio.to_thread(supabase.table("ai_insights").insert(insights_list).execute)
+            except DataUnavailable:
+                raise
+            except Exception as e:
+                logger.error(f"Error storing insights: {e}")
 
         return insights_list
-
 
     async def get_insights(
         self, insight_type: Optional[str] = None, region: Optional[str] = None,
@@ -333,7 +227,7 @@ class InsightsService:
                 by_type[t] = []
             by_type[t].append(i)
             
-        summary_text = "No overall executive summary available."
+        summary_text = "Data unavailable: there are no insights based on real data yet."
         if insights:
             summaries = [f"- {i.get('title')}: {i.get('summary')}" for i in insights[:4]]
             context_str = "\n".join(summaries)
@@ -354,18 +248,11 @@ class InsightsService:
                     )
                     summary_text = response.text.strip()
                 except Exception as e:
-                    summary_text = (
-                        f"AeroVision sensors have generated {len(insights)} active environmental alerts. "
-                        f"Ambient particulate indices and thermal agriculture anomalies are elevated in North India, "
-                        f"with wind currents promoting advective down-wind transport. Joint state monitoring is recommended."
-                    )
+                    logger.error(f"Executive summary generation failed: {e}")
+                    summary_text = " ".join(i.get("summary", "") for i in insights[:4])
             else:
-                summary_text = (
-                    f"AeroVision sensors have generated {len(insights)} active environmental alerts. "
-                    f"Ambient particulate indices and thermal agriculture anomalies are elevated in North India, "
-                    f"with wind currents promoting advective down-wind transport. Joint state monitoring is recommended."
-                )
-                
+                summary_text = " ".join(i.get("summary", "") for i in insights[:4])
+
         mapped_insights = []
         for i in insights[:10]:
             item = dict(i)

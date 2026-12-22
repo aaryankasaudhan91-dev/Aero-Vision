@@ -1,4 +1,4 @@
-"""FourCastNet Service — Atmospheric dynamics forecast using NVIDIA FourCastNet NIM API."""
+"""Weather forecast service. Forecasts come from Open-Meteo; NVIDIA and Gemini only write the commentary."""
 
 import os
 import aiohttp
@@ -6,6 +6,8 @@ import asyncio
 import time
 from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Optional, Tuple
+from app.data_status import note_data_date
+from app.services import weather_feed
 from app.database import supabase
 from app.config import get_settings
 from loguru import logger
@@ -13,88 +15,53 @@ from loguru import logger
 settings = get_settings()
 
 class FourCastNetService:
-    """Service to request, simulate, and retrieve FourCastNet weather forecasts."""
+    """Service to refresh and retrieve weather forecasts."""
 
-    BASE_URL = "https://ai.api.nvidia.com/v1/physics/nvidia/fourcastnet"
-    _cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
+    _cache: Dict[str, Tuple[float, List[Dict[str, Any]], str]] = {}
     CACHE_TTL = 900.0  # 15 minutes in-memory cache
 
     async def trigger_forecast(self, start_date_str: str) -> Dict[str, Any]:
-        """Trigger a 7-day weather forecast run using FourCastNet."""
-        start_date = date.fromisoformat(start_date_str)
-        logger.info(f"Triggering FourCastNet weather forecast from {start_date_str}")
-
-        api_key = settings.NVIDIA_API_KEY
-        is_placeholder = not api_key or "placeholder" in api_key.lower()
-
-        if is_placeholder:
-            return {"status": "error", "message": "NVIDIA_API_KEY is not configured for real data fetching."}
-
-        # Attempt to call the real NVIDIA hosted FourCastNet API
+        """Fetch a new 7-day forecast, unless the stored one is still recent."""
         try:
-            headers = {
-                "Authorization": f"Bearer {api_key}",
-                "Accept": "application/json"
-            }
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    f"{self.BASE_URL}/infer",
-                    headers=headers,
-                    json={
-                        "input_time": f"{start_date_str}T00:00:00Z",
-                        "simulation_length": 7
-                    },
-                    timeout=5
-                ) as resp:
-                    if resp.status == 200:
-                        logger.info("Successfully fetched forecast from NVIDIA FourCastNet cloud NIM.")
-                        data = await resp.json()
-                        # Real data ingestion logic would go here
-                        return {"status": "success", "source": "FourCastNet Cloud", "records_inserted": 0}
-                    else:
-                        logger.error(f"NVIDIA API returned status {resp.status}")
-                        return {"status": "error", "message": f"NVIDIA API failed with status {resp.status}"}
+            stored = await asyncio.to_thread(weather_feed.refresh)
         except Exception as e:
-            logger.error(f"NVIDIA FourCastNet NIM API call failed: {e}")
-            return {"status": "error", "message": f"NVIDIA API call failed: {e}"}
+            logger.error(f"Weather refresh failed: {e}")
+            return {"status": "error", "message": "The weather source could not be reached."}
+        if stored:
+            self._cache.clear()
+        return {"status": "success", "rows_stored": stored}
 
     async def _get_raw_records(self, target_date_str: str) -> List[Dict[str, Any]]:
         """Fetch raw gridded records with non-blocking threads and 15-minute in-memory caching."""
         now = time.time()
-        if target_date_str in self._cache:
-            ts, cached_data = self._cache[target_date_str]
-            if now - ts < self.CACHE_TTL and cached_data:
-                return cached_data
+        target_date = date.fromisoformat(target_date_str)
+        cached = self._cache.get(target_date_str)
+        if cached and cached[1] and now - cached[0] < self.CACHE_TTL:
+            note_data_date(target_date, cached[2])
+            return cached[1]
 
-        def fetch_exists():
-            return supabase.table("meteorological_data").select("id").eq("source", "FourCastNet").eq("observed_date", target_date_str).limit(1).execute().data or []
+        columns = "latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, wind_direction, pbl_height, surface_pressure"
 
-        exists = await asyncio.to_thread(fetch_exists)
-        if not exists:
-            logger.info(f"No forecast found for {target_date_str}. Attempting dynamic trigger...")
-            await self.trigger_forecast(target_date_str)
+        def fetch(day: str):
+            return supabase.table("meteorological_data").select(columns).eq(
+                "source", weather_feed.SOURCE).eq("observed_date", day).limit(1000).execute().data or []
 
-        def fetch_exact():
-            return supabase.table("meteorological_data").select(
-                "latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, wind_direction, pbl_height, surface_pressure"
-            ).eq("source", "FourCastNet").eq("observed_date", target_date_str).limit(1000).execute().data or []
+        def fetch_latest_date():
+            res = supabase.table("meteorological_data").select("observed_date").eq(
+                "source", weather_feed.SOURCE).order("observed_date", desc=True).limit(1).execute()
+            return res.data[0]["observed_date"] if res.data else None
 
-        data = await asyncio.to_thread(fetch_exact)
-
+        data_date = target_date_str
+        data = await asyncio.to_thread(fetch, data_date)
         if not data:
-            logger.info(f"Falling back to nearest available meteorological baseline for {target_date_str}...")
-            def fetch_latest():
-                latest_res = supabase.table("meteorological_data").select("observed_date").eq("source", "FourCastNet").order("observed_date", desc=True).limit(1).execute()
-                if latest_res.data:
-                    fallback_date = latest_res.data[0]["observed_date"]
-                    return supabase.table("meteorological_data").select(
-                        "latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, wind_direction, pbl_height, surface_pressure"
-                    ).eq("source", "FourCastNet").eq("observed_date", fallback_date).limit(1000).execute().data or []
-                return []
+            latest = await asyncio.to_thread(fetch_latest_date)
+            if latest:
+                data_date = latest
+                data = await asyncio.to_thread(fetch, data_date)
+                note_data_date(target_date, data_date)
 
-            data = await asyncio.to_thread(fetch_latest)
-
-        self._cache[target_date_str] = (now, data)
+        data = [r for r in data if (r["latitude"], r["longitude"]) in weather_feed.INDIA_POINTS]
+        self._cache[target_date_str] = (now, data, data_date)
         return data
 
     async def get_forecast(self, target_date_str: str, variable: str = "temperature_2m") -> List[Dict[str, Any]]:
@@ -143,12 +110,12 @@ class FourCastNetService:
                 "wind_speed_10m": "m/s",
                 "relative_humidity": "%",
                 "pbl_height": "m",
-                "surface_pressure": "Pa"
+                "surface_pressure": "hPa"
             }
             unit = units.get(variable, "")
             label = f"Forecast at ({lat}, {lon}): {val} {unit}"
             if variable == "wind_speed_10m":
-                deg = r.get("wind_direction", 0)
+                deg = r.get("wind_direction") or 0
                 directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
                 dir_label = directions[round(((deg % 360) / 45)) % 8]
                 label += f" ({dir_label} @ {round(deg, 1)}°)"
@@ -180,7 +147,7 @@ class FourCastNetService:
                 "longitude": lon,
                 "value": val,
                 "label": label,
-                "state": "FourCastNet AI Grid",
+                "state": "Open-Meteo forecast",
                 "color": color,
                 "wind_direction": r.get("wind_direction"),
                 "wind_speed": ws if ws is not None else r.get("wind_speed_10m"),
@@ -203,15 +170,21 @@ class FourCastNetService:
         end = date.fromisoformat(end_date_str)
 
         def fetch_range():
-            return (
-                supabase.table("meteorological_data")
-                .select("observed_date, latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, pbl_height, surface_pressure")
-                .eq("source", "FourCastNet")
-                .gte("observed_date", str(start))
-                .lte("observed_date", str(end))
-                .limit(5000)
-                .execute()
-            ).data or []
+            rows = []
+            while True:  # the database returns 1,000 rows at most
+                batch = (
+                    supabase.table("meteorological_data")
+                    .select("observed_date, latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, pbl_height, surface_pressure")
+                    .eq("source", weather_feed.SOURCE)
+                    .gte("observed_date", str(start))
+                    .lte("observed_date", str(end))
+                    .order("id")
+                    .range(len(rows), len(rows) + 999)
+                    .execute()
+                ).data or []
+                rows += batch
+                if len(batch) < 1000:
+                    return [r for r in rows if (r["latitude"], r["longitude"]) in weather_feed.INDIA_POINTS]
 
         records = await asyncio.to_thread(fetch_range)
 
@@ -236,7 +209,8 @@ class FourCastNetService:
             cur_str = str(cur)
             date_pts = grouped.get(cur_str)
             if not date_pts:
-                date_pts = await self._get_raw_records(cur_str)
+                cur += delta
+                continue
 
             def extract_val(item):
                 v = item.get(variable)
@@ -245,7 +219,10 @@ class FourCastNetService:
                 return v
 
             valid_vals = [extract_val(p) for p in date_pts if extract_val(p) is not None]
-            day_avg = sum(valid_vals) / len(valid_vals) if valid_vals else 0.0
+            if not valid_vals:
+                cur += delta
+                continue
+            day_avg = sum(valid_vals) / len(valid_vals)
 
             entry = {
                 "date": f"{cur.month:02d}/{cur.day:02d}",
@@ -254,12 +231,9 @@ class FourCastNetService:
             }
 
             for city_name, (clat, clon) in cities.items():
-                if date_pts:
-                    nearest = min(date_pts, key=lambda p: (p["latitude"] - clat) ** 2 + (p["longitude"] - clon) ** 2)
-                    c_val = extract_val(nearest)
-                    entry[city_name] = round(c_val, 1) if c_val is not None else round(day_avg, 1)
-                else:
-                    entry[city_name] = round(day_avg, 1)
+                nearest = min(date_pts, key=lambda p: (p["latitude"] - clat) ** 2 + (p["longitude"] - clon) ** 2)
+                c_val = extract_val(nearest)
+                entry[city_name] = round(c_val, 1) if c_val is not None else None
 
             results.append(entry)
             cur += delta
@@ -276,9 +250,10 @@ class FourCastNetService:
         if variable == "temperature_2m":
             vals = [v - 273.15 if v > 150 else v for v in vals]
 
-        mean_val = sum(vals) / len(vals) if vals else 28.5
-        min_val = min(vals) if vals else 18.0
-        max_val = max(vals) if vals else 36.5
+        if not vals:
+            return {"commentary": "Data unavailable: there is no real forecast data for this date.", "source": ""}
+
+        mean_val, min_val, max_val = sum(vals) / len(vals), min(vals), max(vals)
             
         var_name = variable.replace("_", " ").title()
         
@@ -396,29 +371,8 @@ class FourCastNetService:
             except Exception as e:
                 logger.warning(f"Failed to generate Gemini commentary: {repr(e)}")
 
-        # Fallback to physical meteorological analysis synthesized from actual statistics
-        if variable == "temperature_2m":
-            fallback_comm = (
-                f"Synoptic FourCastNet modeling predicts a nationwide mean thermal profile of {mean_val:.1f}°C (troughs at {min_val:.1f}°C in northern highlands to peaks of {max_val:.1f}°C in central-western basins). "
-                f"Thermal advection and boundary layer expansion facilitate active vertical pollutant dispersion across the Gangetic plains."
-            )
-        elif variable == "wind_speed_10m":
-            fallback_comm = (
-                f"10-meter wind telemetry shows an average velocity of {mean_val:.1f} m/s across the subcontinent, with high coastal ventilation peaks of {max_val:.1f} m/s. "
-                f"Moderate surface friction over the Indo-Gangetic basin maintains steady downstream air parcel transport."
-            )
-        elif variable == "pbl_height":
-            fallback_comm = (
-                f"Planetary Boundary Layer (PBL) simulation indicates an average daytime mixing depth of {mean_val:.0f} meters (ranging from {min_val:.0f}m to {max_val:.0f}m). "
-                f"Deeper daytime convective mixing enhances the vertical ventilation index, dispersing particulate matter effectively."
-            )
-        elif variable == "relative_humidity":
-            fallback_comm = (
-                f"Relative humidity averages {mean_val:.1f}% nationally, with maritime air masses elevating peninsular humidity to {max_val:.1f}%. "
-                f"Higher moisture content in coastal zones promotes hygroscopic aerosol growth and accelerated wet scavenging."
-            )
-        else:
-            fallback_comm = f"FourCastNet AI forecast for {var_name} indicates an average atmospheric level of {mean_val:.2f} across the subcontinent with steady synoptic circulation."
-
-        return {"commentary": fallback_comm, "source": "FourCastNet Physics Engine"}
-
+        # No AI available: state the real statistics only
+        return {
+            "commentary": f"{var_name} over India: mean {mean_val:.1f}, minimum {min_val:.1f}, maximum {max_val:.1f}.",
+            "source": "Stored forecast statistics",
+        }

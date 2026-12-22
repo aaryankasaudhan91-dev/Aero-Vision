@@ -5,11 +5,26 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from app.database import supabase
-from app.services.utils import find_nearest_date
+from app.services.utils import find_nearest_date, latest_window
 
 
 class HCHOService:
     """Service layer for HCHO concentration and hotspot analysis."""
+
+    def __init__(self):
+        self._hotspot_lock = asyncio.Lock()
+        self._computed_dates = set()
+
+    async def _compute_hotspots(self, day: str, season: str) -> None:
+        """Detect hotspots once per date, off the event loop so other requests keep working."""
+        from app.ml.hcho_hotspot import HCHOHotspotDetector
+
+        async with self._hotspot_lock:
+            if day in self._computed_dates:
+                return
+            logger.info(f"Computing HCHO hotspots for {day}")
+            await asyncio.to_thread(lambda: asyncio.run(HCHOHotspotDetector().detect_hotspots(day, day, season)))
+            self._computed_dates.add(day)
 
     async def get_overview(
         self, date: Optional[date] = None, state: Optional[str] = None,
@@ -25,7 +40,7 @@ class HCHOService:
         obs_data = res.data or []
 
         hcho_vals = [r["column_value"] for r in obs_data if r.get("column_value") is not None]
-        avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else 0.0
+        avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else None
 
         hotspots_data = []
         hotspot_query_date = current_query_date
@@ -35,10 +50,7 @@ class HCHOService:
         h_total_res = await asyncio.to_thread(hq_total.limit(1).execute)
         if (h_total_res.count or 0) == 0:
             try:
-                from app.ml.hcho_hotspot import HCHOHotspotDetector
-                detector = HCHOHotspotDetector()
-                logger.info(f"Dynamically computing HCHO hotspots for date: {hotspot_query_date}")
-                await detector.detect_hotspots(str(hotspot_query_date), str(hotspot_query_date), season or "annual")
+                await self._compute_hotspots(str(hotspot_query_date), season or "annual")
             except Exception as e:
                 logger.error(f"Error computing dynamic HCHO hotspots: {e}")
 
@@ -116,10 +128,7 @@ class HCHOService:
             h_total_res = await asyncio.to_thread(hq_total.limit(1).execute)
             if (h_total_res.count or 0) == 0:
                 try:
-                    from app.ml.hcho_hotspot import HCHOHotspotDetector
-                    detector = HCHOHotspotDetector()
-                    logger.info(f"Dynamically computing HCHO hotspots in get_hotspots for date: {current_query_date}")
-                    await detector.detect_hotspots(str(current_query_date), str(current_query_date), season or "annual")
+                    await self._compute_hotspots(str(current_query_date), season or "annual")
                 except Exception as e:
                     logger.error(f"Error computing dynamic HCHO hotspots in get_hotspots: {e}")
             
@@ -210,6 +219,9 @@ class HCHOService:
         state: Optional[str] = None, region: Optional[str] = None
     ) -> List[Dict]:
         """Get HCHO time-series trends."""
+        start_date, end_date = latest_window(
+            "tropomi_products", "observed_date", start_date, end_date, {"product_type": "HCHO"}
+        )
         query = supabase.table("tropomi_products").select(
             "observed_date, column_value, latitude, longitude"
         ).eq("product_type", "HCHO").gte(
@@ -280,7 +292,7 @@ class HCHOService:
         obs_data = res.data or []
 
         hcho_vals = [r["column_value"] for r in obs_data if r.get("column_value") is not None]
-        avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else 0.0
+        avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else None
 
         # Fetch active hotspots for this date
         hq = supabase.table("hcho_hotspots").select("*").eq("hotspot_date", str(current_query_date))
@@ -294,20 +306,20 @@ class HCHOService:
         for h in hotspots[:8]:
             events.append({
                 "id": h.get("id"),
-                "time": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
+                "time": str(h.get("hotspot_date") or current_query_date),
                 "type": "HOTSPOT_ALERT",
-                "region": h.get("region_name", "Industrial Node"),
+                "region": h.get("region_name") or "Unknown region",
                 "state": h.get("state", ""),
                 "value": round((h.get("mean_hcho") or 0) * 1e5, 2),
-                "method": (h.get("detection_method") or "DBSCAN").upper(),
+                "method": (h.get("detection_method") or "unknown").upper(),
                 "severity": "CRITICAL" if (h.get("mean_hcho") or 0) > 3.5e-4 else "WARNING",
             })
 
         region_names = [h.get("region_name") for h in hotspots if h.get("region_name")]
-        highest_reg = max(set(region_names), key=region_names.count) if region_names else "Ankleshwar Chemical Belt"
+        highest_reg = max(set(region_names), key=region_names.count) if region_names else None
 
         return {
-            "is_live": True,
+            "is_live": bool(hcho_vals) and (today - current_query_date).days <= 2,
             "satellite": "Sentinel-5P (TROPOMI)",
             "sensor": "Tropospheric Emission Spectrometer",
             "orbit_mode": "NRTI Near Real-Time Level-3",

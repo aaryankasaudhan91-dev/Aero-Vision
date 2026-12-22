@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { INDIA_GEOJSON, clipCanvasToIndia, isPointInIndia } from '../utils/indiaMask';
+import { transportApi } from '../services/api';
 
 interface MapPoint {
   latitude: number;
@@ -211,6 +212,9 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
   const [showPillars, setShowPillars] = useState<boolean>(true);
   const [showSurroundings, setShowSurroundings] = useState<boolean>(true);
   const [showWindFlow, setShowWindFlow] = useState<boolean>(true);
+  // Real wind vectors keyed by whole-degree cell; empty until real data arrives
+  const windFieldRef = useRef<Map<string, { u: number; v: number }>>(new Map());
+  const [hasWindData, setHasWindData] = useState<boolean>(false);
   const [cameraPreset, setCameraPreset] = useState<'perspective' | 'top' | 'horizon'>('perspective');
 
   const [tooltip, setTooltip] = useState<{
@@ -540,6 +544,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
 
     // 9. CONTINUOUS 3D ATMOSPHERIC WIND FLOW SYSTEM (Luminous Glowing Multi-Node Flow Streamlines)
     const windGroup = new THREE.Group();
+    windGroup.visible = windFieldRef.current.size > 0;
     windGroupRef.current = windGroup;
     rootGroup.add(windGroup);
 
@@ -547,24 +552,22 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     const NODES_PER_STREAMLINE = 4; // Head + 3 fading tail nodes = 1280 flowing points
     const TOTAL_POINTS = STREAMLINE_COUNT * NODES_PER_STREAMLINE;
 
-    // Helper to calculate realistic meteorological synoptic wind vector across India
+    // Real wind at a map position, taken from the nearest measured cell
+    const WIND_STEP_PER_MS = 0.004;
     const getWindVector = (x: number, y: number) => {
-      const lon = CENTER_LON + x / MAP_SCALE;
-      const lat = CENTER_LAT + y / MAP_SCALE;
-      let dirDeg = 305;
-      let spd = 0.022;
-
-      if (lat < 18) {
-        dirDeg = 265 + (lon - 76) * 1.5;
-        spd = 0.028;
-      } else if (lat >= 18 && lat <= 28) {
-        dirDeg = 310 - (lat - 18) * 1.8 + (lon - 78) * 1.1;
-        spd = 0.024 + Math.sin(lat * 0.5) * 0.007;
-      } else {
-        dirDeg = 295;
-        spd = 0.020;
+      const lon = Math.floor(CENTER_LON + x / MAP_SCALE);
+      const lat = Math.floor(CENTER_LAT + y / MAP_SCALE);
+      const field = windFieldRef.current;
+      for (let radius = 0; radius <= 2; radius++) {
+        for (let dLat = -radius; dLat <= radius; dLat++) {
+          for (let dLon = -radius; dLon <= radius; dLon++) {
+            if (Math.max(Math.abs(dLat), Math.abs(dLon)) !== radius) continue;
+            const wind = field.get(`${lat + dLat}_${lon + dLon}`);
+            if (wind) return { u: wind.u * WIND_STEP_PER_MS, v: wind.v * WIND_STEP_PER_MS };
+          }
+        }
       }
-      return { spd, dirRad: (dirDeg * Math.PI) / 180 };
+      return { u: 0, v: 0 };
     };
 
     // Initialize streamline particle states
@@ -572,7 +575,6 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
       x: number;
       y: number;
       z: number;
-      speed: number;
       age: number;
       maxAge: number;
       trail: THREE.Vector3[];
@@ -599,7 +601,6 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
       }
 
       const sz = indiaExtrudeDepth + 0.08 + Math.random() * 0.22; // Sweep directly over terrain
-      const wind = getWindVector(sx, sy);
       const trail: THREE.Vector3[] = [];
       for (let k = 0; k < NODES_PER_STREAMLINE; k++) {
         trail.push(new THREE.Vector3(sx, sy, sz));
@@ -610,7 +611,6 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
         x: sx,
         y: sy,
         z: sz,
-        speed: wind.spd,
         age: initial ? Math.floor(Math.random() * maxAge) : 0,
         maxAge,
         trail,
@@ -764,9 +764,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
         }
 
         // Advance head along vector field
-        const w = getWindVector(sl.x, sl.y);
-        const u = -Math.sin(w.dirRad) * w.spd;
-        const v = -Math.cos(w.dirRad) * w.spd;
+        const { u, v } = getWindVector(sl.x, sl.y);
         sl.x += u;
         sl.y += v;
 
@@ -842,8 +840,24 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
   }, [showPillars]);
 
   useEffect(() => {
-    if (windGroupRef.current) windGroupRef.current.visible = showWindFlow;
-  }, [showWindFlow]);
+    if (windGroupRef.current) windGroupRef.current.visible = showWindFlow && hasWindData;
+  }, [showWindFlow, hasWindData]);
+
+  useEffect(() => {
+    let active = true;
+    transportApi.getWindVectors()
+      .then((res) => {
+        if (!active || !Array.isArray(res.data)) return;
+        const field = new Map<string, { u: number; v: number }>();
+        res.data.forEach((w: any) => {
+          if (w.u != null && w.v != null) field.set(`${Math.floor(w.lat)}_${Math.floor(w.lon)}`, { u: w.u, v: w.v });
+        });
+        windFieldRef.current = field;
+        setHasWindData(field.size > 0);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (surroundingsGroupRef.current) surroundingsGroupRef.current.visible = showSurroundings;
@@ -1047,9 +1061,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
                 ? 'bg-cyan-600 text-white'
                 : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
             }`}
-            title="Toggle Atmospheric 3D Breeze Streamlines"
+            disabled={!hasWindData}
+            title={hasWindData ? 'Toggle Atmospheric 3D Breeze Streamlines' : 'Wind data unavailable'}
           >
-            🌬️ Flow {showWindFlow ? 'ON' : 'OFF'}
+            🌬️ Flow {!hasWindData ? 'N/A' : showWindFlow ? 'ON' : 'OFF'}
           </button>
           <button
             onClick={() => setShowSurroundings(!showSurroundings)}

@@ -58,15 +58,14 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
   // Check if caller already provided valid wind vectors embedded in props
   const propVectors = React.useMemo(() => {
     if (!points || points.length === 0) return [];
-    const hasWind = points.some(p => p.wind_speed !== undefined || p.speed !== undefined || p.u !== undefined);
-    if (!hasWind) return [];
     return points
       .filter(p => (p.latitude ?? p.lat) && (p.longitude ?? p.lon))
+      .filter(p => (p.wind_speed ?? p.speed) != null && (p.wind_direction ?? p.direction) != null)
       .map((item: any) => {
         const lat = item.lat ?? item.latitude;
         const lon = item.lon ?? item.longitude;
-        const dir = item.wind_direction ?? item.direction ?? 0;
-        const spd = item.wind_speed ?? item.speed ?? 3.5;
+        const dir = item.wind_direction ?? item.direction;
+        const spd = item.wind_speed ?? item.speed;
         const u = item.u ?? -Math.sin((dir * Math.PI) / 180) * spd;
         const v = item.v ?? -Math.cos((dir * Math.PI) / 180) * spd;
         return {
@@ -110,13 +109,13 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
           inflightWindPromise = transportApi.getWindVectors()
             .then(res => {
               if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-                const mapped: VectorPoint[] = res.data.map((item: any) => ({
+                const mapped: VectorPoint[] = res.data.filter((item: any) => item.u != null && item.v != null).map((item: any) => ({
                   lat: item.lat ?? item.latitude,
                   lon: item.lon ?? item.longitude,
-                  u: item.u ?? -Math.sin(((item.direction ?? 0) * Math.PI) / 180) * (item.speed ?? 3.5),
-                  v: item.v ?? -Math.cos(((item.direction ?? 0) * Math.PI) / 180) * (item.speed ?? 3.5),
-                  speed: item.speed ?? Math.sqrt((item.u ?? 0) ** 2 + (item.v ?? 0) ** 2),
-                  direction: item.direction ?? ((Math.atan2(-(item.u ?? 0), -(item.v ?? 0)) * 180) / Math.PI + 360) % 360,
+                  u: item.u,
+                  v: item.v,
+                  speed: item.speed ?? Math.sqrt(item.u ** 2 + item.v ** 2),
+                  direction: item.direction ?? ((Math.atan2(-item.u, -item.v) * 180) / Math.PI + 360) % 360,
                 }));
                 cachedWindVectors = mapped;
                 lastWindFetchTime = Date.now();
@@ -125,7 +124,7 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
               return [];
             })
             .catch(err => {
-              console.warn('Real-time wind vector telemetry fallback to synoptic mode:', err);
+              console.warn('Wind data unavailable:', err);
               // Back off for 5 minutes before retrying on failure
               lastWindFetchTime = Date.now() - (WIND_CACHE_TTL_MS - 5 * 60 * 1000);
               return [];
@@ -222,7 +221,7 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
         const dir = pt.wind_direction ?? pt.direction;
         const spd = pt.wind_speed ?? pt.speed;
 
-        if (lat !== undefined && lon !== undefined && dir !== undefined && spd !== undefined) {
+        if (lat != null && lon != null && dir != null && spd != null) {
           const rad = (dir * Math.PI) / 180;
           vectorPool.push({
             lat,
@@ -241,6 +240,12 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
       vectorPool.push(...liveVectors);
     }
 
+    // No real wind data: draw nothing
+    if (vectorPool.length === 0) {
+      canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
     // 4. Build high-performance 1-degree spatial hash grid for instant O(1) interpolation
     const spatialGrid = new Map<string, VectorPoint[]>();
     for (let i = 0; i < vectorPool.length; i++) {
@@ -255,7 +260,7 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
     }
 
     // Helper: sample wind vector (speed in m/s, direction in degrees) using spatial grid
-    const getLocalWind = (lat: number, lon: number): { speed: number; direction: number } => {
+    const getLocalWind = (lat: number, lon: number): { speed: number; direction: number } | null => {
       if (vectorPool.length > 0) {
         const baseLat = Math.floor(lat);
         const baseLon = Math.floor(lon);
@@ -288,24 +293,11 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
           const v = vSum / totalW;
           const spd = Math.sqrt(u * u + v * v);
           const dir = (Math.atan2(-u, -v) * 180) / Math.PI;
-          return { speed: Math.max(1.5, spd), direction: (dir + 360) % 360 };
+          return { speed: spd, direction: (dir + 360) % 360 };
         }
       }
 
-      // Meteorological synoptic Indian Subcontinent baseline fallback
-      let baseDir = 305;
-      let baseSpd = 4.5;
-      if (lat < 18) {
-        baseDir = 265 + (lon - 76) * 1.2;
-        baseSpd = 5.2;
-      } else if (lat >= 18 && lat <= 28) {
-        baseDir = 310 - (lat - 18) * 1.5 + (lon - 78) * 0.9;
-        baseSpd = 4.2 + Math.sin(lat * 0.5) * 1.1;
-      } else {
-        baseDir = 295;
-        baseSpd = 3.6;
-      }
-      return { speed: baseSpd, direction: (baseDir + 360) % 360 };
+      return null; // No measurement nearby
     };
 
     // 5. Initialize Responsive Particle Pool (150 on mobile for 60fps, 300 on desktop)
@@ -342,7 +334,7 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
         lon,
         age: Math.floor(Math.random() * 60),
         maxAge: 85 + Math.floor(Math.random() * 70),
-        speed: wind.speed,
+        speed: wind?.speed ?? 0,
         trail: []
       };
 
@@ -350,7 +342,7 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
       target.lon = lon;
       target.age = 0;
       target.maxAge = 80 + Math.floor(Math.random() * 65);
-      target.speed = wind.speed;
+      target.speed = wind?.speed ?? 0;
       target.trail = [];
       return target;
     };
@@ -418,6 +410,10 @@ export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
 
         // Advance particle along real-time wind vector
         const wind = getLocalWind(p.lat, p.lon);
+        if (!wind) {
+          spawnParticle(p);
+          continue;
+        }
         p.speed = wind.speed;
         const rad = (wind.direction * Math.PI) / 180;
         const u = -Math.sin(rad) * wind.speed;

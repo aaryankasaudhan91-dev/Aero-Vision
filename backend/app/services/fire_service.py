@@ -4,7 +4,7 @@ import asyncio
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from app.database import supabase
-from app.services.utils import find_nearest_date
+from app.services.utils import find_nearest_date, latest_window
 
 
 class FireService:
@@ -124,6 +124,7 @@ class FireService:
         self, region: str, start_date: date, end_date: date
     ) -> Dict[str, Any]:
         """Get aligned FRP and HCHO time-series for scatter plots."""
+        start_date, end_date = latest_window("fire_records", "detected_date", start_date, end_date)
         # Fire data aggregated by date
         fire_query = supabase.table("fire_records").select(
             "detected_date, frp"
@@ -178,6 +179,9 @@ class FireService:
         state: Optional[str] = None, granularity: str = "daily"
     ) -> List[Dict]:
         """Get fire count and FRP trends."""
+        start_date, end_date = latest_window(
+            "fire_records", "detected_date", start_date, end_date, {"state": state} if state else None
+        )
         query = supabase.table("fire_records").select(
             "detected_date, frp, source"
         ).gte("detected_date", str(start_date)).lte("detected_date", str(end_date))

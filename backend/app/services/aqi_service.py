@@ -5,7 +5,15 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from app.database import supabase
-from app.services.utils import find_nearest_date
+from app.services.utils import find_nearest_date, latest_window
+
+
+def latest_per_station(rows: List[Dict]) -> List[Dict]:
+    """Keep each station's newest reading. Rows must be sorted newest first."""
+    seen = {}
+    for row in rows:
+        seen.setdefault(row["station_id"], row)
+    return list(seen.values())
 
 
 class AQIService:
@@ -36,13 +44,13 @@ class AQIService:
             query = query.eq("cpcb_stations.city", city)
 
         result = await asyncio.to_thread(query.order("observed_at", desc=True).limit(2000).execute)
-        observations = result.data or []
+        observations = latest_per_station(result.data or [])
 
         # Compute summary statistics
         aqi_values = [o["aqi"] for o in observations if o.get("aqi")]
         category_counts = {}
         for o in observations:
-            cat = o.get("aqi_category", "Unknown")
+            cat = o.get("aqi_category") or "Unknown"
             category_counts[cat] = category_counts.get(cat, 0) + 1
 
         avg_aqi = sum(aqi_values) / len(aqi_values) if aqi_values else None
@@ -107,8 +115,8 @@ class AQIService:
             if city:
                 query = query.eq("cpcb_stations.city", city)
 
-            result = await asyncio.to_thread(query.limit(limit).execute)
-            return result.data or []
+            result = await asyncio.to_thread(query.order("observed_at", desc=True).limit(1000).execute)
+            return latest_per_station(result.data or [])[:limit]
 
         query = supabase.table("cpcb_observations").select(
             "*, cpcb_stations!inner(station_name, city, state, latitude, longitude)"
@@ -178,18 +186,33 @@ class AQIService:
         pollutant: Optional[str] = None
     ) -> List[Dict]:
         """Get AQI time-series trends for charting."""
-        query = supabase.table("cpcb_observations").select(
-            "observed_at, pm25, no2, so2, co, o3, aqi, aqi_category, "
-            "cpcb_stations!inner(station_name, city, state)"
-        ).gte("observed_at", f"{start_date}T00:00:00").lte("observed_at", f"{end_date}T23:59:59")
-
+        filters = {}
         if state:
-            query = query.eq("cpcb_stations.state", state)
+            filters["cpcb_stations.state"] = state
         if city:
-            query = query.eq("cpcb_stations.city", city)
+            filters["cpcb_stations.city"] = city
+        start_date, end_date = latest_window("cpcb_observations", "observed_at", start_date, end_date, filters)
 
-        result = await asyncio.to_thread(query.order("observed_at").limit(2000).execute)
-        data = result.data if result.data else []
+        # AQI is already a 24-hour average, so each station's last reading represents its day
+        def day_rows(day: str) -> List[Dict]:
+            query = supabase.table("cpcb_observations").select(
+                "station_id, observed_at, pm25, no2, so2, co, o3, aqi, "
+                "cpcb_stations!inner(station_name, city, state)"
+            ).gte("observed_at", f"{day}T00:00:00").lte("observed_at", f"{day}T23:59:59")
+            if state:
+                query = query.eq("cpcb_stations.state", state)
+            if city:
+                query = query.eq("cpcb_stations.city", city)
+            return latest_per_station(query.order("observed_at", desc=True).limit(1000).execute().data or [])
+
+        limit = asyncio.Semaphore(8)
+
+        async def fetch(day: str) -> List[Dict]:
+            async with limit:
+                return await asyncio.to_thread(day_rows, day)
+
+        days = [str(start_date + timedelta(days=i)) for i in range((end_date - start_date).days + 1)]
+        data = [row for rows in await asyncio.gather(*map(fetch, days)) for row in rows]
 
         # Aggregate to daily means
         daily = {}

@@ -2,14 +2,19 @@
 
 import re
 import asyncio
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from app.database import supabase, local_db
+from app.security import require_admin_key
+from app.services.aqi_service import latest_per_station
 from loguru import logger
 
 router = APIRouter()
+
+# Endpoints that expose subscriber details or send email need the X-Admin-Key header.
+ADMIN_ONLY = [Depends(require_admin_key)]
 
 
 from app.services.email_service import send_subscription_confirmations, ADMIN_EMAIL
@@ -54,16 +59,9 @@ async def subscribe_to_alerts(req: AlertSubscriptionRequest):
 
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    # 2. Ultra-fast local telemetry preview (<5ms)
-    latest_aqi = 215
-    air_status = "Poor (Unhealthy)"
-    try:
-        res = local_db.table("cpcb_observations").select("aqi, aqi_category").limit(1).execute()
-        if res.data and res.data[0].get("aqi"):
-            latest_aqi = res.data[0].get("aqi")
-            air_status = res.data[0].get("aqi_category", "Poor (Unhealthy)")
-    except Exception as err:
-        logger.debug(f"Telemetry quick preview note: {err}")
+    # 2. No reading is quoted at signup: one is only shown when it is real and for this region
+    latest_aqi = None
+    air_status = None
 
     # 3. Instant persistent database insert (<10ms)
     subscription_record = {
@@ -119,14 +117,14 @@ async def subscribe_to_alerts(req: AlertSubscriptionRequest):
     )
 
 
-@router.get("/dispatches")
+@router.get("/dispatches", dependencies=ADMIN_ONLY)
 async def list_dispatches(limit: int = Query(50, le=200)):
     """List all subscriber and admin notification dispatches from the persistent database outbox."""
     res = supabase.table("email_dispatches").select("*").order("dispatched_at", desc=True).limit(limit).execute()
     return {"total": len(res.data or []), "dispatches": res.data or []}
 
 
-@router.get("/subscriptions")
+@router.get("/subscriptions", dependencies=ADMIN_ONLY)
 async def list_subscriptions(
     region: Optional[str] = Query(None, description="Filter by region"),
     limit: int = Query(50, le=500),
@@ -150,18 +148,19 @@ async def get_regional_alert_status(
     if region and region != "All India National Grid":
         query = query.eq("cpcb_stations.state", region)
 
-    res = query.order("observed_at", desc=True).limit(30).execute()
-    breaches = [o for o in res.data if (o.get("aqi") or 0) >= 200]
+    res = query.order("observed_at", desc=True).limit(1000).execute()
+    breaches = [o for o in latest_per_station(res.data or []) if (o.get("aqi") or 0) >= 200]
+    breaches.sort(key=lambda o: o["aqi"], reverse=True)
 
     return {
         "region": region or "All India",
         "active_breaches_count": len(breaches),
-        "breaches": breaches,
+        "breaches": breaches[:30],
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
-@router.get("/active")
+@router.get("/active", dependencies=ADMIN_ONLY)
 async def get_active_alerts():
     """
     Real-time active alert dispatch monitor.
@@ -176,9 +175,9 @@ async def get_active_alerts():
     # Get recent observations with elevated pollutants
     obs_res = supabase.table("cpcb_observations").select(
         "station_id, aqi, aqi_category, pm25, no2, observed_at, cpcb_stations!inner(station_name, city, state)"
-    ).order("observed_at", desc=True).limit(100).execute()
+    ).order("observed_at", desc=True).limit(1000).execute()
 
-    observations = obs_res.data or []
+    observations = latest_per_station(obs_res.data or [])
     breaches = [o for o in observations if (o.get("aqi") or 0) >= 200]
 
     # Match breaches with subscriber regions
@@ -207,7 +206,7 @@ async def get_active_alerts():
                 "current_aqi": aqi_val,
                 "category": category,
                 "trigger_threshold": s.get("threshold"),
-                "status": "DISPATCHED",
+                "status": "MATCHED",
                 "dispatched_at": now_iso,
             })
 
@@ -221,14 +220,14 @@ async def get_active_alerts():
     }
 
 
-@router.post("/trigger")
+@router.post("/trigger", dependencies=ADMIN_ONLY)
 async def trigger_manual_alert_check():
     """Manual trigger to evaluate and dispatch early warning notifications."""
     active_data = await get_active_alerts()
     logger.info(f"Manual alert check executed: {active_data['active_breaches_detected']} breaches found.")
     return {
         "status": "success",
-        "message": f"Alert system evaluation complete. {len(active_data['recent_dispatches'])} early warning dispatches routed.",
+        "message": f"Alert system evaluation complete. {len(active_data['recent_dispatches'])} subscriber matches found. No alert emails were sent.",
         "details": active_data,
     }
 
@@ -237,7 +236,7 @@ class TestEmailRequest(BaseModel):
     recipient: Optional[str] = None
 
 
-@router.post("/test-email")
+@router.post("/test-email", dependencies=ADMIN_ONLY)
 async def test_email_dispatch(req: Optional[TestEmailRequest] = None):
     """
     Admin test endpoint to trigger a sample confirmation and admin dispatch to aaryankasaudhan91@gmail.com.

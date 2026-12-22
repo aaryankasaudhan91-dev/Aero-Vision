@@ -17,6 +17,12 @@ settings = get_settings()
 ADMIN_EMAIL = getattr(settings, "ALERT_ADMIN_EMAIL", "aaryankasaudhan91@gmail.com") or "aaryankasaudhan91@gmail.com"
 
 
+def _reading(aqi: Optional[int], air_status: Optional[str]) -> str:
+    if aqi is None:
+        return "Data unavailable"
+    return f"AQI {aqi} ({air_status})" if air_status else f"AQI {aqi}"
+
+
 def _build_subscriber_text(name: str, email: str, region: str, threshold: str, aqi: Optional[int], air_status: Optional[str], sub_id: int) -> str:
     return (
         f"AeroVision Early Warning Telemetry Grid\n"
@@ -27,7 +33,7 @@ def _build_subscriber_text(name: str, email: str, region: str, threshold: str, a
         f"Monitored Region: {region}\n"
         f"Dispatch Recipient: {email}\n"
         f"Alert Trigger Threshold: {threshold.upper()}\n"
-        f"Current Regional Telemetry: AQI {aqi if aqi is not None else '--'} ({air_status or 'Grid Online'})\n\n"
+        f"Current Regional Telemetry: {_reading(aqi, air_status)}\n\n"
         f"You will automatically receive high-priority alerts whenever Sentinel-5P tropospheric columns "
         f"or ground CPCB telemetry exceed safety thresholds in your region.\n\n"
         f"Strict adherence to the Indian Digital Personal Data Protection (DPDP) Act 2023.\n"
@@ -87,7 +93,7 @@ def _build_subscriber_html(name: str, email: str, region: str, threshold: str, a
         </div>
         <div class="grid-row">
           <span class="label">Current Regional Telemetry:</span>
-          <span class="telemetry-live">🟢 AQI {aqi if aqi is not None else '--'} ({air_status or 'Grid Online'})</span>
+          <span class="telemetry-live">{_reading(aqi, air_status)}</span>
         </div>
       </div>
 
@@ -112,7 +118,7 @@ def _build_admin_text(name: str, email: str, region: str, threshold: str, aqi: O
         f"Subscriber Email: {email}\n"
         f"Target Region: {region}\n"
         f"Threshold Rule: {threshold.upper()}\n"
-        f"Active Telemetry at Signup: AQI {aqi if aqi is not None else 'N/A'} ({air_status or 'Active'})\n"
+        f"Active Telemetry at Signup: {_reading(aqi, air_status)}\n"
         f"Registration Timestamp: {now_iso}\n"
     )
 
@@ -167,7 +173,7 @@ def _build_admin_html(name: str, email: str, region: str, threshold: str, aqi: O
         </tr>
         <tr>
           <td class="k">Active Telemetry at Signup</td>
-          <td class="v">AQI {aqi if aqi is not None else 'N/A'} ({air_status or 'Active'})</td>
+          <td class="v">{_reading(aqi, air_status)}</td>
         </tr>
         <tr>
           <td class="k">Registration Timestamp</td>

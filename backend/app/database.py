@@ -1,237 +1,170 @@
 """
-Database connections: Supabase client + resilient SQLite engine fallback.
-Ensures zero-downtime real geospatial queries even during network/Supabase outages.
+Supabase access. If Supabase can't be reached, reads raise DataUnavailable:
+environmental data is never substituted. Only alert signups and the email
+outbox fall back to the local SQLite file.
 """
 
 import socket
+import threading
+import time
+from typing import Any, List, Optional, Tuple
 from urllib.parse import urlparse
-from supabase import create_client, Client
-from app.config import get_settings
-from app.local_db import LocalDBEngine, init_db
+
+import httpx
 from loguru import logger
+from postgrest.exceptions import APIError
+from supabase import Client, create_client
+
+from app.config import get_settings
+from app.data_status import DataUnavailable, mark_unavailable
+from app.local_db import LocalDBEngine, init_db
 
 settings = get_settings()
 
-# Initialize local real database engine on module import
 init_db()
 local_db = LocalDBEngine()
 
-# Initialize raw supabase client with network circuit breaker
-_supabase_available = False
-_raw_supabase: Client = None
+LOCAL_FALLBACK_TABLES = {"alert_subscriptions", "email_dispatches"}
+RETRY_AFTER_SECONDS = 30
 
-try:
-    parsed = urlparse(settings.SUPABASE_URL)
-    host = parsed.hostname
-    if host and "placeholder" not in host:
-        # Check if remote host resolves without blocking
-        try:
-            socket.getaddrinfo(host, 443)
-        except Exception:
-            # Fallback to public DNS (Google 8.8.8.8 / Cloudflare 1.1.1.1)
+# Rows loaded into Supabase on 2026-09-20 by the old sample-data generator.
+# They are not real measurements, so every read skips them.
+GENERATED_BEFORE = "2026-09-21T00:00:00+00:00"
+GENERATED_TABLES = {"cpcb_observations", "meteorological_data", "tropomi_products"}
+
+_client: Optional[Client] = None
+_client_lock = threading.Lock()
+_down_until = 0.0
+
+
+def _resolve_with_public_dns(host: str) -> None:
+    """If system DNS can't resolve Supabase, pin its address using public DNS."""
+    try:
+        socket.getaddrinfo(host, 443)
+        return
+    except OSError:
+        pass
+    try:
+        import dns.resolver
+
+        resolver = dns.resolver.Resolver()
+        resolver.nameservers = ["8.8.8.8", "1.1.1.1"]
+        ip = resolver.resolve(host, "A")[0].to_text()
+    except Exception as e:
+        logger.debug(f"Public DNS lookup failed: {e}")
+        return
+
+    original = socket.getaddrinfo
+
+    def patched(h, *args, **kwargs):
+        return original(ip if h == host else h, *args, **kwargs)
+
+    socket.getaddrinfo = patched
+    logger.info("Supabase address resolved via public DNS.")
+
+
+def _get_client() -> Client:
+    global _client
+    if time.monotonic() < _down_until:
+        raise DataUnavailable("Supabase was unreachable moments ago")
+    with _client_lock:
+        if _client is None:
+            host = urlparse(settings.SUPABASE_URL).hostname
+            if not host or "placeholder" in host:
+                raise DataUnavailable("Supabase is not configured")
+            _resolve_with_public_dns(host)
             try:
-                import dns.resolver
-                resolver = dns.resolver.Resolver()
-                resolver.nameservers = ["8.8.8.8", "1.1.1.1"]
-                answers = resolver.resolve(host, "A")
-                ip = answers[0].to_text()
-                orig_getaddrinfo = socket.getaddrinfo
-                def patched_getaddrinfo(h, port, family=0, type=0, proto=0, flags=0):
-                    if h == host:
-                        return orig_getaddrinfo(ip, port, family, type, proto, flags)
-                    return orig_getaddrinfo(h, port, family, type, proto, flags)
-                socket.getaddrinfo = patched_getaddrinfo
-                logger.info(f"Supabase DNS resolved via public DNS fallback ({ip}).")
-            except Exception as dns_err:
-                logger.debug(f"Public DNS fallback failed: {dns_err}")
-
-        _raw_supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
-        _supabase_available = True
-        logger.info(f"Supabase cloud connected ({host}).")
-    else:
-        logger.info("Database Engine: Local resilient geospatial data engine active.")
-except Exception as e:
-    _supabase_available = False
-    logger.info(f"Database Engine: Local resilient geospatial data engine active (cloud standby: {e}).")
+                _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+            except Exception as e:
+                raise DataUnavailable(f"Supabase client could not start: {e}") from e
+        return _client
 
 
-class ResilientTableProxy:
-    """Wrapper that routes queries efficiently to Supabase if connected or SQLite local engine."""
+def _is_outage(error: Exception) -> bool:
+    if isinstance(error, httpx.TransportError):
+        return True
+    return isinstance(error, APIError) and str(error.code or "").startswith("5") and len(str(error.code)) == 3
+
+
+class TableQuery:
+    """Records a Supabase query and runs it on execute()."""
 
     def __init__(self, table_name: str):
         self.table_name = table_name
-        self.local_query = local_db.table(table_name)
-        self.supabase_query = _raw_supabase.table(table_name) if (_supabase_available and _raw_supabase) else None
+        self._ops: List[Tuple[str, tuple, dict]] = []
 
-    def select(self, *args, **kwargs):
-        self.local_query.select(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.select(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
+    def _add(self, name: str, *args: Any, **kwargs: Any) -> "TableQuery":
+        self._ops.append((name, args, kwargs))
         return self
 
-    def eq(self, *args, **kwargs):
-        self.local_query.eq(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.eq(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def gte(self, *args, **kwargs):
-        self.local_query.gte(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.gte(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def lte(self, *args, **kwargs):
-        self.local_query.lte(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.lte(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def neq(self, *args, **kwargs):
-        self.local_query.neq(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.neq(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def in_(self, *args, **kwargs):
-        self.local_query.in_(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.in_(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def single(self):
-        self.local_query.single()
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.single()
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def ilike(self, *args, **kwargs):
-        self.local_query.ilike(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.ilike(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def like(self, *args, **kwargs):
-        self.local_query.like(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.like(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def delete(self, *args, **kwargs):
-        self.local_query.delete(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.delete(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
-
-    def update(self, *args, **kwargs):
-        self.local_query.update(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.update(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
+    def __getattr__(self, name: str):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda *args, **kwargs: self._add(name, *args, **kwargs)
 
     @property
     def not_(self):
-        parent_proxy = self
-        class ResilientNotProxy:
-            def is_(self, *args, **kwargs):
-                parent_proxy.local_query.not_.is_(*args, **kwargs)
-                if parent_proxy.supabase_query:
-                    try:
-                        parent_proxy.supabase_query = parent_proxy.supabase_query.not_.is_(*args, **kwargs)
-                    except Exception:
-                        parent_proxy.supabase_query = None
-                return parent_proxy
-            def eq(self, *args, **kwargs):
-                return parent_proxy.neq(*args, **kwargs)
-        return ResilientNotProxy()
+        parent = self
 
-    def order(self, *args, **kwargs):
-        self.local_query.order(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.order(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
+        class Not:
+            def __getattr__(self, name: str):
+                return lambda *args, **kwargs: parent._add(f"not_.{name}", *args, **kwargs)
 
-    def limit(self, *args, **kwargs):
-        self.local_query.limit(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.limit(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
+        return Not()
 
-    def insert(self, *args, **kwargs):
-        self.local_query.insert(*args, **kwargs)
-        if self.supabase_query:
-            try:
-                self.supabase_query = self.supabase_query.insert(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
+    @property
+    def _is_read(self) -> bool:
+        return bool(self._ops) and self._ops[0][0] == "select"
 
-    def upsert(self, *args, **kwargs):
-        self.local_query.upsert(*args, **kwargs)
-        if self.supabase_query:
+    def _replay(self, query: Any, skip_generated: bool = False) -> Any:
+        for name, args, kwargs in self._ops:
+            target = query
+            for part in name.split("."):
+                target = getattr(target, part)
+            query = target(*args, **kwargs)
+            if name == "select" and skip_generated:
+                if self.table_name in GENERATED_TABLES:
+                    query = query.gt("created_at", GENERATED_BEFORE)
+                elif self.table_name == "fire_records":
+                    query = query.or_("brightness.is.null,brightness.neq.340.5,confidence.neq.92")
+        return query
+
+    def _run_remote(self):
+        global _down_until
+        attempts = 2 if self._is_read else 1  # Never repeat a write that may have succeeded
+        for attempt in range(1, attempts + 1):
+            client = _get_client()
             try:
-                self.supabase_query = self.supabase_query.upsert(*args, **kwargs)
-            except Exception:
-                self.supabase_query = None
-        return self
+                return self._replay(client.table(self.table_name), skip_generated=True).execute()
+            except Exception as e:
+                if not _is_outage(e):
+                    logger.error(f"Supabase rejected a query on {self.table_name}: {e}")
+                    raise
+                if attempt == attempts:
+                    _down_until = time.monotonic() + RETRY_AFTER_SECONDS
+                    logger.warning(f"Supabase unreachable: {e}")
+                    raise DataUnavailable("Supabase is unreachable") from e
 
     def execute(self):
-        global _supabase_available
-        if _supabase_available and self.supabase_query:
+        if self.table_name in LOCAL_FALLBACK_TABLES:
             try:
-                return self.supabase_query.execute()
+                return self._run_remote()
             except Exception:
-                _supabase_available = False
-                self.supabase_query = None
+                return self._replay(local_db.table(self.table_name)).execute()
+        try:
+            return self._run_remote()
+        except DataUnavailable:
+            mark_unavailable()
+            raise
+        except Exception:
+            if self._is_read:
+                mark_unavailable()
+            raise
 
-        return self.local_query.execute()
+
+class SupabaseTables:
+    def table(self, table_name: str) -> TableQuery:
+        return TableQuery(table_name)
 
 
-class ResilientSupabaseClient:
-    """Drop-in replacement for Supabase Client with zero-downtime SQLite fallback."""
-
-    def table(self, table_name: str) -> ResilientTableProxy:
-        return ResilientTableProxy(table_name)
-
-
-# Exported singleton matching existing usage everywhere in the codebase
-supabase = ResilientSupabaseClient()
+supabase = SupabaseTables()

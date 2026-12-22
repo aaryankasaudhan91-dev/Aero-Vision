@@ -48,7 +48,7 @@ export const TermsAndConditions: React.FC = () => {
             <ul className="list-disc pl-6 space-y-1.5 text-slate-700 dark:text-slate-300">
               <li><strong>Free Academic Use:</strong> Students, educators, researchers, and citizens are freely welcome to explore, analyze, and cite the visual analytics and machine learning methodologies.</li>
               <li><strong>Academic Attribution:</strong> If citing or presenting this project in academic coursework, presentations, or research papers, please reference: <em>&quot;Project AeroVision: Student Atmospheric Telemetry &amp; Surface AQI Research by Aaryan Kasaudhan, Akshay Paswan &amp; Jitendra Choudhary (2026)&quot;</em>.</li>
-              <li><strong>Public Data Credits:</strong> Respect and acknowledge the underlying open data sources that make this research possible: CPCB India, ESA Copernicus Sentinel-5P, NASA FIRMS, and ECMWF ERA5.</li>
+              <li><strong>Public Data Credits:</strong> Respect and acknowledge the underlying open data sources that make this research possible: CPCB India, ESA Copernicus Sentinel-5P, NASA FIRMS, and Open-Meteo.com (CC BY 4.0).</li>
             </ul>
           </section>
 

@@ -2,6 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import Sidebar from './components/Sidebar';
 import Footer from './components/Footer';
 import CookieConsent from './components/CookieConsent';
+import DataStatusBanner from './components/DataStatusBanner';
 import AlertSubscriptionModal from './components/AlertSubscriptionModal';
 import { trackTabChange, trackPageView, initAnalytics } from './services/analytics';
 import AqiDashboard from './components/AqiDashboard';
@@ -286,6 +287,7 @@ function App() {
 
         {/* Dashboard / View Panels with Suspense Code-Splitting */}
         <div className="flex-1">
+          <DataStatusBanner key={activeTab} />
           <Suspense fallback={<DashboardLoadingSkeleton />}>
             {renderContent()}
           </Suspense>

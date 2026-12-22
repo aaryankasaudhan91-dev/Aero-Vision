@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo, lazy, Suspense } from 'react';
 import { aqiApi } from '../services/api';
+import { formatValue } from '../lib/utils';
 import FilterBar from './FilterBar';
 
 const IndiaMap = lazy(() => import('./IndiaMap'));
@@ -13,29 +14,28 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
   const [selectedState, setSelectedState] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [citiesList, setCitiesList] = useState<string[]>([]);
-  const getYesterdayString = () => {
+  const getTodayString = () => {
     const d = new Date();
-    d.setDate(d.getDate() - 1);
     return d.toISOString().split('T')[0];
   };
-  const [selectedDate, setSelectedDate] = useState(getYesterdayString());
+  const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [loading, setLoading] = useState(false);
 
   // Real backend metrics state (no mock data)
-  const [metrics, setMetrics] = useState({
-    avg_aqi: 0,
-    max_aqi: 0,
-    min_aqi: 0,
-    category: 'N/A',
+  const [metrics, setMetrics] = useState<{ avg_aqi: number | null; max_aqi: number | null; min_aqi: number | null; category: string }>({
+    avg_aqi: null,
+    max_aqi: null,
+    min_aqi: null,
+    category: 'Data unavailable',
   });
   const [stations, setStations] = useState<any[]>([]);
   const [trends, setTrends] = useState<any[]>([]);
 
   const mapPoints = useMemo(() => {
-    return stations.map((stn) => ({
+    return stations.filter((stn) => stn.aqi != null).map((stn) => ({
       latitude: stn.latitude,
       longitude: stn.longitude,
-      value: stn.aqi || 0,
+      value: stn.aqi,
       label: stn.station_name,
       state: stn.state || '',
     }));
@@ -85,10 +85,10 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
       if (overviewResult.status === 'fulfilled' && overviewResult.value?.data) {
         const data = overviewResult.value.data;
         setMetrics({
-          avg_aqi: data.avg_aqi || 0,
-          max_aqi: data.max_aqi || 0,
-          min_aqi: data.min_aqi || 0,
-          category: data.aqi_category || 'N/A',
+          avg_aqi: data.avg_aqi ?? null,
+          max_aqi: data.max_aqi ?? null,
+          min_aqi: data.min_aqi ?? null,
+          category: data.aqi_category || 'Data unavailable',
         });
 
         const obsList = Array.isArray(data.observations) ? data.observations : [];
@@ -230,14 +230,14 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           </div>
           <div className="flex items-baseline gap-2.5 mt-3">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
-              {metrics.avg_aqi}
+              {formatValue(metrics.avg_aqi)}
             </span>
-            <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${getAqiClass(metrics.avg_aqi)}`}>
+            <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${metrics.avg_aqi === null ? 'bg-slate-100 text-slate-600' : getAqiClass(metrics.avg_aqi)}`}>
               {metrics.category}
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
-            <span>📡</span> Area-weighted nationwide aggregate
+            <span>📡</span> Average of all reporting stations
           </p>
         </div>
 
@@ -251,14 +251,16 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           </div>
           <div className="flex items-baseline gap-2 mt-3">
             <span className="text-4xl font-extrabold text-rose-600 font-heading tracking-tight">
-              {metrics.max_aqi}
+              {formatValue(metrics.max_aqi)}
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-              Hazardous
-            </span>
+            {metrics.max_aqi !== null && (
+              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${getAqiClass(metrics.max_aqi)}`}>
+                Highest
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
-            <span>⚠️</span> Critical respiratory threshold spike
+            <span>⚠️</span> Highest station reading
           </p>
         </div>
 
@@ -272,11 +274,13 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           </div>
           <div className="flex items-baseline gap-2 mt-3">
             <span className="text-4xl font-extrabold text-teal-700 font-heading tracking-tight">
-              {metrics.min_aqi}
+              {formatValue(metrics.min_aqi)}
             </span>
-            <span className="text-xs px-2 py-0.5 rounded-full font-semibold bg-teal-50 text-teal-700 border border-teal-200">
-              Optimal
-            </span>
+            {metrics.min_aqi !== null && (
+              <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${getAqiClass(metrics.min_aqi)}`}>
+                Lowest
+              </span>
+            )}
           </div>
           <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
             <span>🌿</span> Lowest recorded ambient index

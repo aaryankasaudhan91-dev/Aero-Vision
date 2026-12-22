@@ -37,6 +37,22 @@ const apiClient: AxiosInstance = axios.create({
   },
 });
 
+const DATA_PATHS = ['aqi', 'hcho', 'fire', 'transport', 'weather', 'insights', 'reports'];
+
+// Tell the page whether a dataset is live, older, or unavailable
+const reportDataStatus = (config: AxiosRequestConfig | undefined, headers: any, failed = false) => {
+  const path = (config?.url || '').replace(/^\/+|\/+$/g, '');
+  if (config?.method !== 'get' || !DATA_PATHS.includes(path.split('/')[0])) return;
+  window.dispatchEvent(new CustomEvent('data-status', {
+    detail: {
+      path,
+      status: failed ? 'unavailable' : headers?.['x-data-status'] || 'live',
+      dataDate: headers?.['x-data-date'],
+      savedAt: headers?.['x-data-as-of'],
+    },
+  }));
+};
+
 // Request interceptor
 apiClient.interceptors.request.use(
   (config) => {
@@ -65,6 +81,7 @@ apiClient.interceptors.response.use(
       const duration = Date.now() - startTime;
       window.dispatchEvent(new CustomEvent('api-latency', { detail: { duration } }));
     }
+    reportDataStatus(response.config, response.headers);
     return response;
   },
   async (error: AxiosError) => {
@@ -77,8 +94,13 @@ apiClient.interceptors.response.use(
 
     if (!config) return Promise.reject(error);
 
+    const isOutage = !error.response || error.response.status >= 500;
+    const isKnownUnavailable = (error.response?.data as any)?.code === 'DATA_UNAVAILABLE';
     config._retryCount = config._retryCount || 0;
-    if (config._retryCount >= 2) return Promise.reject(error);
+    if (config._retryCount >= 2 || isKnownUnavailable) {
+      if (isOutage) reportDataStatus(config, error.response?.headers, true);
+      return Promise.reject(error);
+    }
 
     config._retryCount += 1;
     await new Promise((r) => setTimeout(r, 1000 * config._retryCount!));

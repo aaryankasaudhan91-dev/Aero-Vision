@@ -18,12 +18,11 @@ export const PollutantDashboard: React.FC = () => {
   const [selectedState, setSelectedState] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [citiesList, setCitiesList] = useState<string[]>([]);
-  const getYesterdayString = () => {
+  const getTodayString = () => {
     const d = new Date();
-    d.setDate(d.getDate() - 1);
     return d.toISOString().split('T')[0];
   };
-  const [selectedDate, setSelectedDate] = useState(getYesterdayString());
+  const [selectedDate, setSelectedDate] = useState(getTodayString());
   const [selectedPollutant, setSelectedPollutant] = useState('PM2.5');
   const [loading, setLoading] = useState(false);
 
@@ -35,12 +34,12 @@ export const PollutantDashboard: React.FC = () => {
       .map((item: any) => {
         const lat = item.cpcb_stations?.latitude;
         const lon = item.cpcb_stations?.longitude;
-        if (!lat || !lon) return null;
         const k = selectedPollutant.toLowerCase().replace('.', '');
+        if (!lat || !lon || item[k] == null) return null;
         return {
           latitude: lat,
           longitude: lon,
-          value: parseFloat(item[k]) || 0,
+          value: parseFloat(item[k]),
           label: item.cpcb_stations?.station_name || 'Station',
           state: item.cpcb_stations?.state || '',
         };
@@ -73,7 +72,7 @@ export const PollutantDashboard: React.FC = () => {
         end_date: selectedDate,
         state: selectedState,
         city: selectedCity,
-        limit: 100,
+        limit: 1000,
       });
 
       const items = res.data || [];

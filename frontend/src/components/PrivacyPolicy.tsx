@@ -76,10 +76,10 @@ export const PrivacyPolicy: React.FC = () => {
               All environmental telemetry, satellite products, and meteorological fields displayed on AeroVision originate from open scientific and governmental datasets:
             </p>
             <ul className="list-disc pl-6 space-y-1.5 text-slate-700 dark:text-slate-300">
-              <li><strong>Central Pollution Control Board (CPCB):</strong> Real-time CAAQMS ground monitoring observations via Data.gov.in.</li>
+              <li><strong>Central Pollution Control Board (CPCB):</strong> Real-time CAAQMS ground monitoring observations.</li>
               <li><strong>European Space Agency (ESA) & Copernicus:</strong> Sentinel-5P TROPOMI tropospheric vertical column measurements.</li>
               <li><strong>NASA FIRMS:</strong> MODIS and VIIRS satellite active fire thermal anomaly datasets.</li>
-              <li><strong>ECMWF ERA5 / ISRO SAC:</strong> Public meteorological parameters and synoptic surface wind vectors.</li>
+              <li><strong>Open-Meteo.com (CC BY 4.0):</strong> Public meteorological parameters and synoptic surface wind vectors.</li>
             </ul>
           </section>
 
