@@ -446,7 +446,7 @@ export const ReportsDashboard: React.FC = () => {
                   Compiled: {new Date(viewingReport.created_at || viewingReport.generated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
                 </div>
                 <div className="text-[11px] text-slate-600">
-                  Automatic AeroVision report, text written with AI. Data: CPCB, Copernicus Sentinel-5P, NASA FIRMS, Open-Meteo.
+                  Automatic AeroVision report, text written with AI. Data: CPCB, Copernicus Sentinel-5P, NASA FIRMS, Open-Meteo, NOAA.
                   Not an official ISRO or CPCB publication.
                 </div>
               </div>

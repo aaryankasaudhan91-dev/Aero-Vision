@@ -1,4 +1,8 @@
-"""Real station AQI from CPCB's official public feed (no API key needed)."""
+"""
+Real station AQI from CPCB's official public feed (no API key needed). The feed only
+answers inside India, so servers elsewhere read the same data from data.gov.in,
+which needs a free key (DATA_GOV_IN_API_KEY).
+"""
 
 import hashlib
 import re
@@ -10,10 +14,12 @@ from typing import Dict, List, Optional, Tuple
 import requests
 from loguru import logger
 
+from app.config import get_settings
 from app.database import supabase
 from app.ml.aqi_engine import AQI_CATEGORIES, BREAKPOINTS
 
 FEED_URL = "https://airquality.cpcb.gov.in/caaqms/rss_feed"
+DATA_GOV_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 ID_PREFIX = "CPCB-"
 IST = timezone(timedelta(hours=5, minutes=30))
 # AQI is a 24-hour average, so a reading every 3 hours is enough and keeps the database small
@@ -111,6 +117,69 @@ def parse_feed(xml: bytes, stored: List[Dict]) -> Tuple[List[Dict], List[Dict]]:
     return stations, observations
 
 
+def _overall_aqi(sub_indices: Dict[str, float]) -> Tuple[Optional[int], Optional[str]]:
+    """CPCB's rule: the highest sub-index, if 3 pollutants are known and one of them is PM2.5 or PM10."""
+    if len(sub_indices) < 3 or not {"PM2.5", "PM10"} & set(sub_indices):
+        return None, None
+    worst = max(sub_indices, key=sub_indices.get)
+    return int(sub_indices[worst]), worst
+
+
+def records_to_feed(records: List[Dict]) -> bytes:
+    """Rebuild CPCB's feed from data.gov.in, which lists one pollutant per row and leaves out the overall AQI."""
+    root = ET.Element("AqIndex")
+    nodes: Dict[Tuple, ET.Element] = {}
+    for r in records:
+        place = (r["state"].replace("_", " "), r["city"], r["station"])
+        if place not in nodes:
+            state = ET.SubElement(root, "State", id=place[0])
+            nodes[place] = ET.SubElement(
+                ET.SubElement(state, "City", id=place[1]), "Station", id=place[2], lastupdate=str(r["last_update"]),
+                latitude=str(r["latitude"]), longitude=str(r["longitude"]))
+        value = r.get("avg_value", r.get("pollutant_avg"))
+        ET.SubElement(nodes[place], "Pollutant_Index", id=r["pollutant_id"], Avg="" if value is None else str(value))
+    for node in nodes.values():
+        values = {p.get("id"): _number(p.get("Avg")) for p in node.iter("Pollutant_Index")}
+        aqi, worst = _overall_aqi({k: v for k, v in values.items() if v is not None})
+        if aqi is not None:
+            ET.SubElement(node, "Air_Quality_Index", Value=str(aqi), Predominant_Parameter=worst)
+    return ET.tostring(root)
+
+
+def _data_gov_feed() -> bytes:
+    key = get_settings().DATA_GOV_IN_API_KEY
+    if not key:
+        raise RuntimeError("DATA_GOV_IN_API_KEY is not set")
+    records: List[Dict] = []
+    while True:
+        response = requests.get(DATA_GOV_URL, timeout=60, headers={"User-Agent": "air-quality-reader/1.0"}, params={
+            "api-key": key, "format": "json", "limit": 1000, "offset": len(records)})
+        if response.status_code != 200:
+            # Never log the address: it contains the key
+            raise RuntimeError(f"data.gov.in answered {response.status_code}: {response.text[:80].strip()}")
+        page = response.json()
+        batch = page.get("records") or []
+        records += batch
+        if not batch or len(records) >= int(page.get("total") or 0):
+            break
+    if not records:
+        raise RuntimeError("data.gov.in returned no readings")
+    return records_to_feed(records)
+
+
+def _download() -> bytes:
+    try:
+        response = requests.get(FEED_URL, timeout=(10, 30))
+        response.raise_for_status()
+        return response.content
+    except requests.RequestException as e:
+        logger.info(f"CPCB feed did not answer ({type(e).__name__}), trying data.gov.in")
+    try:
+        return _data_gov_feed()
+    except requests.RequestException as e:
+        raise RuntimeError(f"data.gov.in did not answer ({type(e).__name__})") from None
+
+
 def refresh() -> int:
     """Store the latest CPCB readings if ours are more than 3 hours old. Returns rows stored."""
     with _lock:
@@ -121,10 +190,9 @@ def refresh() -> int:
             if age < REFRESH_AFTER:
                 return 0
 
-        response = requests.get(FEED_URL, timeout=30)
-        response.raise_for_status()
+        feed = _download()
         stored = supabase.table("cpcb_stations").select("station_id, station_name").limit(1000).execute().data
-        stations, observations = parse_feed(response.content, stored)
+        stations, observations = parse_feed(feed, stored)
 
         for i in range(0, len(stations), 200):
             supabase.table("cpcb_stations").upsert(stations[i:i + 200], on_conflict="station_id").execute()

@@ -233,7 +233,7 @@ export const WeatherDashboard: React.FC = () => {
             )}
           </h1>
           <p className="text-slate-600 text-sm mt-1">
-            Real 7-day forecast from Open-Meteo.com. Values are daily averages over India.
+            Real 7-day forecast from Open-Meteo.com or NOAA. Values are daily averages over India.
           </p>
         </div>
         <button

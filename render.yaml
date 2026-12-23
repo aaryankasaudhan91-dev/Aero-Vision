@@ -32,5 +32,7 @@ services:
         sync: false
       - key: ADMIN_API_KEY
         sync: false
+      - key: DATA_GOV_IN_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false

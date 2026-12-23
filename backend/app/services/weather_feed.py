@@ -1,8 +1,9 @@
-"""Real wind and weather from Open-Meteo (free, no API key; data licensed CC BY 4.0), with NOAA as backup for live wind."""
+"""Real wind and weather from Open-Meteo (free, no API key; data licensed CC BY 4.0), with NOAA (public domain) as backup."""
 
 import math
 import threading
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
@@ -15,6 +16,8 @@ from app.database import supabase
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 NOAA_URL = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_1p00.pl"
 SOURCE = "Open-Meteo"
+NOAA_SOURCE = "NOAA GFS"
+SOURCES = [SOURCE, NOAA_SOURCE]
 REFRESH_AFTER = timedelta(hours=6)
 HOURLY = [
     "temperature_2m", "relative_humidity_2m", "surface_pressure", "boundary_layer_height", "precipitation",
@@ -89,7 +92,7 @@ def _noaa_wind() -> Dict:
         points = data.sample([(lon, lat) for lat, lon in LIVE_GRID], indexes=[bands["UGRD"], bands["VGRD"]])
         cells = [{"lat": lat, "lon": lon, "u": round(float(u), 3), "v": round(float(v), 3)}
                  for (lat, lon), (u, v) in zip(LIVE_GRID, points)]
-    return {"observed_at": f"{start + timedelta(hours=hour):%Y-%m-%dT%H:%M}:00Z", "source": "NOAA GFS",
+    return {"observed_at": f"{start + timedelta(hours=hour):%Y-%m-%dT%H:%M}:00Z", "source": NOAA_SOURCE,
             "step": LIVE_STEP, "cells": cells}
 
 
@@ -126,7 +129,7 @@ def _wind_parts(speeds: List[Optional[float]], directions: List[Optional[float]]
     return (_mean([-s * math.sin(d) for s, d in pairs], 3), _mean([-s * math.cos(d) for s, d in pairs], 3))
 
 
-def parse_forecast(locations: List[Dict]) -> List[Dict]:
+def parse_forecast(locations: List[Dict], source: str = SOURCE) -> List[Dict]:
     """Turn hourly forecasts, given in GRID order, into one daily-average row per place and date."""
     rows = []
     for (lat, lon), location in zip(GRID, locations):
@@ -142,7 +145,7 @@ def parse_forecast(locations: List[Dict]) -> List[Dict]:
                 continue
             rain = [x for x in v["precipitation"] if x is not None]
             rows.append({
-                "source": SOURCE,
+                "source": source,
                 "observed_date": day,
                 "latitude": lat,
                 "longitude": lon,
@@ -165,34 +168,96 @@ def _stored(columns: str, first_day: str) -> List[Dict]:
     """Read our own rows from first_day on, a page at a time (the database returns 1,000 at most)."""
     rows, page = [], 1000
     while True:
-        batch = supabase.table("meteorological_data").select(columns).eq("source", SOURCE).gte(
+        batch = supabase.table("meteorological_data").select(columns).in_("source", SOURCES).gte(
             "observed_date", first_day).order("id").range(len(rows), len(rows) + page - 1).execute().data or []
         rows += batch
         if len(batch) < page:
             return rows
 
 
+def _open_meteo_forecast() -> List[Dict]:
+    response = requests.get(FORECAST_URL, timeout=60, params={
+        "latitude": ",".join(str(lat) for lat, _ in GRID),
+        "longitude": ",".join(str(lon) for _, lon in GRID),
+        "hourly": ",".join(HOURLY),
+        "wind_speed_unit": "ms",
+        "timezone": "UTC",
+        "forecast_days": 7,
+    })
+    response.raise_for_status()
+    return parse_forecast(response.json())
+
+
+def _noaa_step(run: datetime, moment: datetime) -> Dict[str, List[float]]:
+    """All NOAA values at one time, each in GRID order."""
+    from rasterio.io import MemoryFile
+
+    hour = int((moment - run).total_seconds() // 3600)
+    response = requests.get(NOAA_URL, timeout=30, params={
+        "dir": f"/gfs.{run:%Y%m%d}/{run:%H}/atmos",
+        "file": f"gfs.t{run:%H}z.pgrb2.1p00.f{hour:03d}",
+        **{f"var_{name}": "on" for name in ("UGRD", "VGRD", "TMP", "RH", "PRES", "HPBL", "APCP")},
+        **{f"lev_{level}": "on" for level in ("2_m_above_ground", "10_m_above_ground", "surface", "850_mb")},
+        "subregion": "", "leftlon": GRID[0][1], "rightlon": GRID[-1][1], "bottomlat": GRID[0][0], "toplat": GRID[-1][0],
+    })
+    if response.status_code != 200 or response.content[:4] != b"GRIB":
+        raise ValueError(f"NOAA has no forecast file for hour {hour} (status {response.status_code})")
+    with MemoryFile(response.content) as file, file.open() as data:
+        bands: Dict[str, int] = {}
+        for i in data.indexes:
+            tags = data.tags(i)
+            bands.setdefault(f"{tags['GRIB_ELEMENT']} {tags['GRIB_SHORT_NAME']}", i)
+        samples = list(data.sample([(lon, lat) for lat, lon in GRID]))
+    return {name: [float(s[i - 1]) for s in samples] for name, i in bands.items()}
+
+
+def _noaa_forecast() -> List[Dict]:
+    """The same 7 days from NOAA's GFS model, in 3-hour steps, averaged per day like Open-Meteo's hours."""
+    now = datetime.now(timezone.utc)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # Midnight's run covers the whole of today, but is only published about 5 hours later
+    run = today if now.hour >= 5 else today - timedelta(hours=6)
+    moments = [today + timedelta(hours=h) for h in range(0, 7 * 24 + 1, 3)]
+    with ThreadPoolExecutor(3) as pool:
+        steps = dict(zip(moments, pool.map(lambda m: _noaa_step(run, m), moments)))
+
+    locations = []
+    for i in range(len(GRID)):
+        hourly: Dict[str, List] = {name: [] for name in ("time", *HOURLY)}
+        for moment in moments[:-1]:
+            step = steps[moment]
+            hourly["time"].append(f"{moment:%Y-%m-%dT%H:%M}")
+            hourly["temperature_2m"].append(step["TMP 2-HTGL"][i])
+            hourly["relative_humidity_2m"].append(step["RH 2-HTGL"][i])
+            hourly["surface_pressure"].append(step["PRES 0-SFC"][i] / 100)
+            hourly["boundary_layer_height"].append(step["HPBL 0-SFC"][i])
+            for level, layer in (("10m", "10-HTGL"), ("850hPa", "85000-ISBL")):
+                u, v = step[f"UGRD {layer}"][i], step[f"VGRD {layer}"][i]
+                hourly[f"wind_speed_{level}"].append(math.hypot(u, v))
+                hourly[f"wind_direction_{level}"].append(math.degrees(math.atan2(-u, -v)) % 360)
+            # NOAA adds rain up over 6 hours and reports it at the end of them
+            rain = steps[moment + timedelta(hours=6)]["APCP06 0-SFC"][i] if moment.hour % 6 == 0 else None
+            hourly["precipitation"].append(rain)
+        locations.append({"hourly": hourly})
+    return parse_forecast(locations, NOAA_SOURCE)
+
+
 def refresh() -> int:
     """Store today's weather and the next 6 days if ours is over 6 hours old. Returns rows stored."""
     with _lock:
         now = datetime.now(timezone.utc)
-        newest = supabase.table("meteorological_data").select("created_at").eq("source", SOURCE).order(
+        newest = supabase.table("meteorological_data").select("created_at").in_("source", SOURCES).order(
             "created_at", desc=True).limit(1).execute().data
         if newest:
             fetched = datetime.fromisoformat(newest[0]["created_at"].replace("Z", "+00:00"))
             if now - fetched < REFRESH_AFTER:
                 return 0
 
-        response = requests.get(FORECAST_URL, timeout=60, params={
-            "latitude": ",".join(str(lat) for lat, _ in GRID),
-            "longitude": ",".join(str(lon) for _, lon in GRID),
-            "hourly": ",".join(HOURLY),
-            "wind_speed_unit": "ms",
-            "timezone": "UTC",
-            "forecast_days": 7,
-        })
-        response.raise_for_status()
-        rows = parse_forecast(response.json())
+        try:
+            rows = _open_meteo_forecast()
+        except (requests.RequestException, ValueError, KeyError) as e:
+            logger.info(f"Open-Meteo forecast failed ({str(e)[:60]}), trying NOAA")
+            rows = _noaa_forecast()
 
         # Newer forecasts replace the earlier ones for the same place and date
         ids = {(r["observed_date"], r["latitude"], r["longitude"]): r["id"]
@@ -209,5 +274,5 @@ def refresh() -> int:
             supabase.table("meteorological_data").insert(inserts[i:i + 500]).execute()
         for i in range(0, len(updates), 500):
             supabase.table("meteorological_data").upsert(updates[i:i + 500], on_conflict="id").execute()
-        logger.info(f"Stored {len(rows)} Open-Meteo rows ({len(inserts)} new)")
+        logger.info(f"Stored {len(rows)} {rows[0]['source']} rows ({len(inserts)} new)")
         return len(rows)

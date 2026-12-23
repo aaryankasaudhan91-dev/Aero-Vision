@@ -114,7 +114,7 @@ async def _weather_facts() -> List[str]:
             values = [v - 273.15 if v > 150 else v for v in values]
         if values:
             parts.append(f"average {label} {_mean(values):.1f} {unit}")
-    return [f"Weather forecast (Open-Meteo), {today}, daily average over India: {', '.join(parts)}."] if parts else []
+    return [f"Weather forecast (Open-Meteo or NOAA GFS), {today}, daily average over India: {', '.join(parts)}."] if parts else []
 
 
 SOURCES = {
@@ -123,7 +123,7 @@ SOURCES = {
     "formaldehyde": (_hcho_facts, "Copernicus Sentinel-5P TROPOMI, tropospheric formaldehyde (HCHO) column. "
                                   "European Space Agency, https://dataspace.copernicus.eu"),
     "fires": (_fire_facts, "NASA FIRMS, Fire Information for Resource Management System. https://firms.modaps.eosdis.nasa.gov"),
-    "weather": (_weather_facts, "Open-Meteo, weather forecast API. https://open-meteo.com"),
+    "weather": (_weather_facts, "Open-Meteo, weather forecast API, https://open-meteo.com, or NOAA Global Forecast System, https://nomads.ncep.noaa.gov"),
 }
 
 

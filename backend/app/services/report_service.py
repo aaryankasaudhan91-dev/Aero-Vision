@@ -369,7 +369,7 @@ class ReportService:
         meta_html = (
             f"<b>Created by:</b> AeroVision (automatic report, text written with AI)<br/>"
             f"<b>Date:</b> {formatted_date}<br/>"
-            f"<b>Data:</b> CPCB, Copernicus Sentinel-5P, NASA FIRMS, Open-Meteo"
+            f"<b>Data:</b> CPCB, Copernicus Sentinel-5P, NASA FIRMS, Open-Meteo, NOAA"
         )
         meta_p = Paragraph(meta_html, ParagraphStyle('MetaP', fontName='Helvetica', fontSize=8.5, leading=13, textColor=colors.HexColor("#6B7280"), spaceAfter=15))
         story.append(meta_p)

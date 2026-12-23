@@ -325,7 +325,7 @@ export const STATIONS: StationInfo[] = [
     actions: [
       'Sentinel-5P (TROPOMI) measures formaldehyde',
       'NASA FIRMS reports active fires',
-      'Open-Meteo gives live wind and a 7-day forecast, with NOAA as backup for the wind',
+      'Open-Meteo gives live wind and a 7-day forecast, with NOAA as backup',
     ],
     method: 'Satellite data arrives less often than air readings, so its date can be older.',
     metrics: ({ hcho, fires, windAt }) => [

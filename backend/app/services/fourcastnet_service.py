@@ -1,4 +1,4 @@
-"""Weather forecast service. Forecasts come from Open-Meteo; NVIDIA and Gemini only write the commentary."""
+"""Weather forecast service. Forecasts come from Open-Meteo or NOAA; NVIDIA and Gemini only write the commentary."""
 
 import asyncio
 import time
@@ -39,12 +39,12 @@ class FourCastNetService:
         columns = "latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, wind_direction, pbl_height, surface_pressure"
 
         def fetch(day: str):
-            return supabase.table("meteorological_data").select(columns).eq(
-                "source", weather_feed.SOURCE).eq("observed_date", day).limit(1000).execute().data or []
+            return supabase.table("meteorological_data").select(columns).in_(
+                "source", weather_feed.SOURCES).eq("observed_date", day).limit(1000).execute().data or []
 
         def fetch_latest_date():
-            res = supabase.table("meteorological_data").select("observed_date").eq(
-                "source", weather_feed.SOURCE).order("observed_date", desc=True).limit(1).execute()
+            res = supabase.table("meteorological_data").select("observed_date").in_(
+                "source", weather_feed.SOURCES).order("observed_date", desc=True).limit(1).execute()
             return res.data[0]["observed_date"] if res.data else None
 
         data_date = target_date_str
@@ -143,7 +143,7 @@ class FourCastNetService:
                 "longitude": lon,
                 "value": val,
                 "label": label,
-                "state": "Open-Meteo forecast",
+                "state": "Weather model forecast",
                 "color": color,
                 "wind_direction": r.get("wind_direction"),
                 "wind_speed": ws if ws is not None else r.get("wind_speed_10m"),
@@ -171,7 +171,7 @@ class FourCastNetService:
                 batch = (
                     supabase.table("meteorological_data")
                     .select("observed_date, latitude, longitude, temperature_2m, relative_humidity, wind_speed_10m, pbl_height, surface_pressure")
-                    .eq("source", weather_feed.SOURCE)
+                    .in_("source", weather_feed.SOURCES)
                     .gte("observed_date", str(start))
                     .lte("observed_date", str(end))
                     .order("id")
