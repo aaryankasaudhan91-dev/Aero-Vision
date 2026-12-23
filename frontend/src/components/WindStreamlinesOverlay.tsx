@@ -10,12 +10,15 @@ interface WindCell {
 }
 
 interface LiveWind {
+  old?: boolean;
   observed_at: string;
   step: number;
   cells: WindCell[];
 }
 
 const REFRESH_MS = 10 * 60 * 1000;
+// Older wind than this (backup data comes every 3 hours) is shown as the last known wind
+const STILL_CURRENT_MS = 5 * 60 * 60 * 1000;
 const AREA_PER_GUST = 6500;
 const TRAIL = 13;
 
@@ -54,7 +57,9 @@ export default function WindStreamlinesOverlay({ visible }: { visible: boolean }
     let active = true;
     const load = () =>
       transportApi.getLiveWind()
-        .then((res) => active && setWind(res.data?.cells?.length ? res.data : null))
+        .then((res) => active && setWind(res.data?.cells?.length
+          ? { ...res.data, old: Date.now() - Date.parse(res.data.observed_at) > STILL_CURRENT_MS }
+          : null))
         .catch(() => active && setWind(null));
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -157,6 +162,7 @@ export default function WindStreamlinesOverlay({ visible }: { visible: boolean }
     };
   }, [map, wind, visible]);
 
+  const old = !!wind && wind !== 'loading' && wind.old;
   const time = wind && wind !== 'loading' && new Date(wind.observed_at).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
   });
@@ -166,7 +172,7 @@ export default function WindStreamlinesOverlay({ visible }: { visible: boolean }
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 450 }} />
       {visible && (
         <div className="absolute left-2 bottom-2 px-2.5 py-1.5 bg-white text-slate-800 text-[11px] font-semibold border border-slate-300 pointer-events-none" style={{ zIndex: 460 }}>
-          {time ? `Wind blowing now (${time} IST)` : wind ? 'Loading live wind…' : 'Live wind: data unavailable'}
+          {time ? `${old ? 'Last known wind' : 'Wind blowing now'} (${time} IST)` : wind ? 'Loading live wind…' : '🚧 Live wind: under construction'}
         </div>
       )}
     </>

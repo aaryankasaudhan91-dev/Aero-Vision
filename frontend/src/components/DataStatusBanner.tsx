@@ -23,7 +23,8 @@ const NOT_READINGS = ['aqi/stations', 'weather/forecast/commentary'];
 
 const SEVERITY = { live: 0, empty: 1, previous: 2, saved: 3, unavailable: 4 };
 
-const describe = ({ status, dataDate, savedAt }: DataStatus) => {
+const describe = ({ path, status, dataDate, savedAt }: DataStatus) => {
+  if (path === 'transport/wind-live' && status === 'unavailable') return '🚧 live wind is under construction.';
   if (status === 'previous') return `latest data is not available. Showing previous data from ${dataDate}.`;
   if (status === 'saved') {
     const saved = savedAt ? new Date(savedAt).toLocaleString() : 'earlier';

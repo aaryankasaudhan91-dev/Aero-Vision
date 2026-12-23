@@ -864,9 +864,9 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             disabled={!hasWindData}
-            title={hasWindData ? 'Toggle Atmospheric 3D Breeze Streamlines' : 'Wind data unavailable'}
+            title={hasWindData ? 'Toggle Atmospheric 3D Breeze Streamlines' : 'Live wind is under construction'}
           >
-            🌬️ Flow {!hasWindData ? 'N/A' : showWindFlow ? 'ON' : 'OFF'}
+            🌬️ Flow {!hasWindData ? '🚧' : showWindFlow ? 'ON' : 'OFF'}
           </button>
           <button
             onClick={() => setShowSurroundings(!showSurroundings)}

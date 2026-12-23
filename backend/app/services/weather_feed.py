@@ -1,4 +1,4 @@
-"""Real wind and weather from Open-Meteo (free, no API key; data licensed CC BY 4.0)."""
+"""Real wind and weather from Open-Meteo (free, no API key; data licensed CC BY 4.0), with NOAA as backup for live wind."""
 
 import math
 import threading
@@ -13,6 +13,7 @@ from app.data_status import DataUnavailable
 from app.database import supabase
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+NOAA_URL = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_1p00.pl"
 SOURCE = "Open-Meteo"
 REFRESH_AFTER = timedelta(hours=6)
 HOURLY = [
@@ -37,38 +38,79 @@ _lock = threading.Lock()
 LIVE_STEP = 3
 LIVE_GRID = [(lat, lon) for lat in range(1, 41, LIVE_STEP) for lon in range(60, 103, LIVE_STEP)]
 LIVE_FOR = timedelta(hours=1)
+RETRY_LIVE_AFTER = timedelta(minutes=5)
 _live_lock = threading.Lock()
 _live: Dict = {}
 
 
+def _open_meteo_wind() -> Dict:
+    response = requests.get(FORECAST_URL, timeout=20, params={
+        "latitude": ",".join(str(lat) for lat, _ in LIVE_GRID),
+        "longitude": ",".join(str(lon) for _, lon in LIVE_GRID),
+        "current": "wind_speed_10m,wind_direction_10m",
+        "wind_speed_unit": "ms",
+        "timezone": "UTC",
+    })
+    response.raise_for_status()
+    locations = response.json()
+    cells = []
+    for (lat, lon), location in zip(LIVE_GRID, locations):
+        current = location["current"]
+        u, v = _wind_parts([current["wind_speed_10m"]], [current["wind_direction_10m"]])
+        if u is not None:
+            cells.append({"lat": lat, "lon": lon, "u": u, "v": v})
+    return {"observed_at": locations[0]["current"]["time"] + ":00Z", "source": SOURCE, "step": LIVE_STEP, "cells": cells}
+
+
+def _noaa_wind() -> Dict:
+    """The same wind from NOAA's GFS model: one small file, no key. Its hours come in steps of three."""
+    from rasterio.io import MemoryFile
+
+    now = datetime.now(timezone.utc)
+    # A run starts every 6 hours and is published about 5 hours later
+    run = now - timedelta(hours=5)
+    run = run.replace(hour=run.hour // 6 * 6, minute=0, second=0, microsecond=0)
+    for start in (run, run - timedelta(hours=6)):
+        hour = int((now - start).total_seconds() // 10800) * 3
+        response = requests.get(NOAA_URL, timeout=20, params={
+            "dir": f"/gfs.{start:%Y%m%d}/{start:%H}/atmos",
+            "file": f"gfs.t{start:%H}z.pgrb2.1p00.f{hour:03d}",
+            "var_UGRD": "on", "var_VGRD": "on", "lev_10_m_above_ground": "on", "subregion": "",
+            "leftlon": LIVE_GRID[0][1], "rightlon": LIVE_GRID[-1][1],
+            "bottomlat": LIVE_GRID[0][0], "toplat": LIVE_GRID[-1][0],
+        })
+        if response.status_code == 200 and response.content[:4] == b"GRIB":
+            break
+    else:
+        raise ValueError(f"NOAA has no wind file yet (status {response.status_code})")
+
+    with MemoryFile(response.content) as file, file.open() as data:
+        bands = {data.tags(i)["GRIB_ELEMENT"]: i for i in data.indexes}
+        points = data.sample([(lon, lat) for lat, lon in LIVE_GRID], indexes=[bands["UGRD"], bands["VGRD"]])
+        cells = [{"lat": lat, "lon": lon, "u": round(float(u), 3), "v": round(float(v), 3)}
+                 for (lat, lon), (u, v) in zip(LIVE_GRID, points)]
+    return {"observed_at": f"{start + timedelta(hours=hour):%Y-%m-%dT%H:%M}:00Z", "source": "NOAA GFS",
+            "step": LIVE_STEP, "cells": cells}
+
+
 def live_wind() -> Dict:
-    """Wind right now at 10 m. Fetched at most once an hour."""
+    """Wind right now at 10 m, fetched at most once an hour. NOAA steps in when Open-Meteo refuses us."""
     with _live_lock:
         now = datetime.now(timezone.utc)
-        if _live and now - _live["fetched"] < LIVE_FOR:
+        if _live.get("body") and now - _live["fetched"] < LIVE_FOR:
             return _live["body"]
-        try:
-            response = requests.get(FORECAST_URL, timeout=20, params={
-                "latitude": ",".join(str(lat) for lat, _ in LIVE_GRID),
-                "longitude": ",".join(str(lon) for _, lon in LIVE_GRID),
-                "current": "wind_speed_10m,wind_direction_10m",
-                "wind_speed_unit": "ms",
-                "timezone": "UTC",
-            })
-            response.raise_for_status()
-            locations = response.json()
-        except (requests.RequestException, ValueError) as e:
-            raise DataUnavailable(f"Live wind could not be read: {e}") from e
-
-        cells = []
-        for (lat, lon), location in zip(LIVE_GRID, locations):
-            current = location["current"]
-            u, v = _wind_parts([current["wind_speed_10m"]], [current["wind_direction_10m"]])
-            if u is not None:
-                cells.append({"lat": lat, "lon": lon, "u": u, "v": v})
-        body = {"observed_at": locations[0]["current"]["time"] + ":00Z", "step": LIVE_STEP, "cells": cells}
-        _live.update(fetched=now, body=body)
-        return body
+        if _live.get("failed") and now - _live["failed"] < RETRY_LIVE_AFTER:
+            raise DataUnavailable("Live wind could not be read moments ago")
+        for read in (_open_meteo_wind, _noaa_wind):
+            try:
+                body = read()
+            except Exception as e:
+                logger.warning(f"Live wind: {read.__name__} failed: {str(e)[:150]}")
+                continue
+            _live.update(fetched=now, body=body, failed=None)
+            return body
+        _live["failed"] = now
+        raise DataUnavailable("Live wind could not be read")
 
 
 def _mean(values: List[Optional[float]], digits: int = 2) -> Optional[float]:

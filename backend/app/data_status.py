@@ -113,6 +113,9 @@ async def data_status_middleware(request: Request, call_next):
     try:
         try:
             response = await call_next(request)
+        except DataUnavailable:
+            state["unavailable"] = True
+            response = None
         except Exception:
             if not state["unavailable"]:
                 raise
