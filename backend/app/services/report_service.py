@@ -7,6 +7,7 @@ import html
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
+from fastapi import HTTPException
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, KeepTogether, Table, TableStyle
@@ -16,8 +17,12 @@ from reportlab.pdfgen import canvas
 
 from app.data_status import DataUnavailable, mark_unavailable
 from app.database import supabase
-from app.services.aqi_service import latest_per_station
 from app.schemas import ReportRequest
+from app.services.ai_client import AIUnavailable
+from app.services.report_writer import write_report
+
+
+WRITING_SECONDS = 55  # the website stops waiting after 65
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -42,25 +47,16 @@ class NumberedCanvas(canvas.Canvas):
     def draw_page_decorations(self, page_count):
         self.saveState()
         
-        # Draw diagonal watermark on all pages behind the text
-        self.saveState()
-        self.setFont("Helvetica-Bold", 55)
-        self.setFillColor(colors.HexColor("#F1F5F9"))  # Slate 100 (subtle background color)
-        self.translate(306, 396)
-        self.rotate(45)
-        self.drawCentredString(0, 0, "AERO VISION")
-        self.restoreState()
-        
         # Draw decorations only on pages after page 1 (cover header is fine on page 1)
         if self._pageNumber > 1:
             # Header text
             self.setFont("Helvetica-Bold", 8)
-            self.setFillColor(colors.HexColor("#4F46E5"))  # Indigo
-            self.drawString(54, 750, "INDIA AEROVISION GEOSPATIAL NETWORK")
+            self.setFillColor(colors.HexColor("#1860A8"))  # Logo blue
+            self.drawString(54, 750, "AEROVISION")
             
             self.setFont("Helvetica", 8)
             self.setFillColor(colors.HexColor("#6B7280"))  # Gray-500
-            self.drawRightString(612 - 54, 750, "SCIENTIFIC & POLICY DATA PORTAL")
+            self.drawRightString(612 - 54, 750, "AIR QUALITY REPORT")
             
             # Header Line
             self.setStrokeColor(colors.HexColor("#E5E7EB"))  # Gray-200
@@ -73,7 +69,7 @@ class NumberedCanvas(canvas.Canvas):
             # Footer
             self.setFont("Helvetica", 8)
             self.setFillColor(colors.HexColor("#6B7280"))
-            self.drawString(54, 36, "Confidential - For Academic & Policy Decisions Only")
+            self.drawString(54, 36, "Student project. Not an official ISRO or CPCB publication.")
             
             page_text = f"Page {self._pageNumber} of {page_count}"
             self.drawRightString(612 - 54, 36, page_text)
@@ -81,10 +77,18 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
+SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+
+
 def md_to_reportlab_html(text: str) -> str:
     """Converts basic markdown tags to ReportLab supported HTML-like tags."""
     if not text:
         return ""
+    # The PDF fonts have no superscript characters and few symbols
+    text = re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+", lambda m: "\x01" + m.group().translate(SUPERSCRIPTS) + "\x02", text)
+    for symbol, plain in (("≥", ">="), ("≤", "<="), ("−", "-"), ("→", "to"), ("₂", "2"), ("₃", "3")):
+        text = text.replace(symbol, plain)
+    text = text.encode("cp1252", "replace").decode("cp1252")
     # Escape HTML entities first to avoid parsing errors
     text = html.escape(text)
     
@@ -92,6 +96,7 @@ def md_to_reportlab_html(text: str) -> str:
     text = text.replace("&amp;lt;", "&lt;").replace("&amp;gt;", "&gt;")
     text = text.replace("&amp;amp;", "&amp;")
     
+    text = text.replace("\x01", "<super>").replace("\x02", "</super>")
     # Bold: **text** -> <b>text</b>
     text = re.sub(r'\*\*(.*?)\*\*', r'<b>\1</b>', text)
     # Italic: *text* -> <i>text</i>
@@ -100,6 +105,17 @@ def md_to_reportlab_html(text: str) -> str:
     text = re.sub(r'`(.*?)`', r'<font face="Courier" size="8.5" color="#4B5563">\1</font>', text)
     
     return text
+
+
+def draw_watermark(page, _doc) -> None:
+    """Runs before the page's text is drawn, so the watermark stays behind the words."""
+    page.saveState()
+    page.setFont("Helvetica-Bold", 55)
+    page.setFillColor(colors.HexColor("#F1F5F9"))
+    page.translate(306, 396)
+    page.rotate(45)
+    page.drawCentredString(0, 0, "AERO VISION")
+    page.restoreState()
 
 
 def parse_markdown_to_flowables(text: str, styles) -> list:
@@ -168,6 +184,9 @@ def parse_markdown_to_flowables(text: str, styles) -> list:
 class ReportService:
     """Service for generating research reports and PDF documents."""
 
+    def __init__(self):
+        self._writing = asyncio.Lock()
+
     async def list_reports(
         self,
         report_type: Optional[str] = None,
@@ -185,125 +204,34 @@ class ReportService:
         if start_date:
             query = query.gte("generated_at", start_date)
         if end_date:
-            query = query.lte("generated_at", end_date)
+            query = query.lte("generated_at", f"{end_date}T23:59:59")
             
         result = await asyncio.to_thread(query.order("generated_at", desc=True).limit(limit).execute)
         return result.data or []
 
-    async def _gather_db_context(self) -> str:
-        """Gathers recent environmental statistics from the database to contextualize report synthesis."""
-        context_parts = []
-        
-        # 1. AQI Observations
-        try:
-            query = supabase.table("cpcb_observations").select("station_id, aqi, observed_at, cpcb_stations!inner(city, state)").order("observed_at", desc=True).limit(1000)
-            aqi_data = latest_per_station((await asyncio.to_thread(query.execute)).data or [])
-            if aqi_data:
-                aqis = [r["aqi"] for r in aqi_data if r.get("aqi") is not None]
-                if aqis:
-                    avg_aqi = sum(aqis) / len(aqis)
-                    max_aqi = max(aqis)
-                    cities = [r["cpcb_stations"]["city"] for r in aqi_data if (r.get("cpcb_stations") or {}).get("city")]
-                    unique_cities = list(set(cities))
-                    context_parts.append(
-                        f"Air Quality Index (AQI) Observations (latest reading from {len(aqis)} stations, {aqi_data[0]['observed_at'][:10]}):\n"
-                        f"- Average AQI: {avg_aqi:.1f}\n"
-                        f"- Maximum AQI: {max_aqi}\n"
-                        f"- Active Reporting Cities: {len(unique_cities)} (e.g., {', '.join(unique_cities[:5])})\n"
-                    )
-        except Exception as e:
-            context_parts.append(f"AQI Stats: Not available ({str(e)})\n")
-            
-        # 2. Fire Records
-        try:
-            query = supabase.table("fire_records").select("frp, state").order("detected_at", desc=True).limit(100)
-            fire_data = (await asyncio.to_thread(query.execute)).data or []
-            if fire_data:
-                frps = [r["frp"] for r in fire_data if r.get("frp") is not None]
-                states = [r["state"] for r in fire_data if r.get("state")]
-                unique_states = list(set(states))
-                avg_frp = sum(frps) / len(frps) if frps else 0.0
-                context_parts.append(
-                    f"Active Thermal Anomalies (last 100 MODIS/VIIRS detections):\n"
-                    f"- Fire Event Count: {len(fire_data)}\n"
-                    f"- Average Fire Radiative Power (FRP): {avg_frp:.1f} MW\n"
-                    f"- Active Burning States: {', '.join(unique_states[:5]) if unique_states else 'None'}\n"
-                )
-        except Exception as e:
-            context_parts.append(f"Fire Stats: Not available ({str(e)})\n")
-
-        # 3. TROPOMI HCHO Products
-        try:
-            query = supabase.table("tropomi_products").select("column_value").eq("product_type", "HCHO").order("observed_date", desc=True).limit(100)
-            hcho_data = (await asyncio.to_thread(query.execute)).data or []
-            if hcho_data:
-                hcho_vals = [r["column_value"] for r in hcho_data if r.get("column_value") is not None]
-                if hcho_vals:
-                    avg_hcho = sum(hcho_vals) / len(hcho_vals)
-                    max_hcho = max(hcho_vals)
-                    context_parts.append(
-                        f"TROPOMI Formaldehyde (HCHO) Satellite Retrievals (last 100 observations):\n"
-                        f"- Average HCHO Column Density: {avg_hcho:.3e} mol/m²\n"
-                        f"- Maximum HCHO Column Density: {max_hcho:.3e} mol/m²\n"
-                    )
-        except Exception as e:
-            context_parts.append(f"HCHO Stats: Not available ({str(e)})\n")
-
-        # 4. Model Metadata & Evaluator
-        try:
-            query = supabase.table("model_metadata").select("model_name, target_variable, rmse, r_squared").eq("is_active", True)
-            models_data = (await asyncio.to_thread(query.execute)).data or []
-            if models_data:
-                context_parts.append("Active Atmospheric Predictive Models:\n")
-                for m in models_data:
-                    context_parts.append(
-                        f"- Model: {m['model_name']} (predicting {m['target_variable']})\n"
-                        f"  - RMSE: {m['rmse']:.3f}\n"
-                        f"  - R² Score: {m['r_squared']:.3f}\n"
-                    )
-        except Exception as e:
-            context_parts.append(f"Model Stats: Not available ({str(e)})\n")
-            
-        return "\n".join(context_parts)
-
     async def generate_report(self, request: ReportRequest) -> Dict:
-        """Generate a structured research report with integrated database metrics."""
-        content = {}
-        
-        # Gather real environmental context from database
-        db_context = await self._gather_db_context()
-        if not db_context.strip():
-            mark_unavailable()
-            raise DataUnavailable("No real data to report on")
+        """Write a report from the latest real data and save it."""
+        if self._writing.locked():
+            raise HTTPException(429, "Another report is being written. Please try again in a minute.")
+        async with self._writing:
+            try:
+                content = await asyncio.wait_for(
+                    write_report(request.title, request.report_type, list(request.include_sections)), WRITING_SECONDS)
+            except (AIUnavailable, asyncio.TimeoutError):
+                raise HTTPException(502, "The AI writer is not available right now, so no report was saved. Please try again later.")
+            if not content:
+                mark_unavailable()
+                raise DataUnavailable("No real data to report on")
 
-        # Run section compilations using Gemini (or fallback locally if key missing / quota error)
-        if "abstract" in request.include_sections:
-            content["abstract"] = await self._generate_real_ai_section("abstract", db_context, request.title, request.report_type)
-        if "introduction" in request.include_sections:
-            content["introduction"] = await self._generate_real_ai_section("introduction", db_context, request.title, request.report_type)
-        if "methodology" in request.include_sections:
-            content["methodology"] = await self._generate_real_ai_section("methodology", db_context, request.title, request.report_type)
-        if "datasets" in request.include_sections:
-            content["datasets"] = await self._generate_real_ai_section("datasets", db_context, request.title, request.report_type)
-        if "results" in request.include_sections:
-            content["results"] = await self._generate_real_ai_section("results", db_context, request.title, request.report_type)
-        if "discussion" in request.include_sections:
-            content["discussion"] = await self._generate_real_ai_section("discussion", db_context, request.title, request.report_type)
-        if "conclusion" in request.include_sections:
-            content["conclusion"] = await self._generate_real_ai_section("conclusion", db_context, request.title, request.report_type)
-        if "references" in request.include_sections:
-            content["references"] = await self._generate_real_ai_section("references", db_context, request.title, request.report_type)
-
-        # Store report metadata and parsed contents
-        report_data = {
-            "report_type": request.report_type,
-            "title": request.title,
-            "abstract": content.get("abstract", ""),
-            "content": content,
-            "status": "generated",
-        }
-        result = await asyncio.to_thread(supabase.table("reports").insert(report_data).execute)
-        return result.data[0] if result.data else report_data
+            report_data = {
+                "report_type": request.report_type,
+                "title": request.title,
+                "abstract": content.get("abstract", ""),
+                "content": content,
+                "status": "generated",
+            }
+            result = await asyncio.to_thread(supabase.table("reports").insert(report_data).execute)
+            return result.data[0] if result.data else report_data
 
     async def get_report(self, report_id: int) -> Dict:
         """Retrieves a single report from database by ID with multi-level resilient fallback."""
@@ -355,7 +283,7 @@ class ReportService:
             fontName='Helvetica-Bold',
             fontSize=14,
             leading=18,
-            textColor=colors.HexColor("#1E1B4B"),  # Deep Purple
+            textColor=colors.HexColor("#12305F"),
             spaceBefore=14,
             spaceAfter=8,
             keepWithNext=True
@@ -366,7 +294,7 @@ class ReportService:
             fontName='Helvetica-Bold',
             fontSize=11,
             leading=15,
-            textColor=colors.HexColor("#4F46E5"),  # Indigo
+            textColor=colors.HexColor("#1860A8"),  # Logo blue
             spaceBefore=12,
             spaceAfter=6,
             keepWithNext=True
@@ -432,16 +360,16 @@ class ReportService:
         except Exception:
             formatted_date = str(date_val)[:10]
             
-        type_p = Paragraph(f"<font color='#4F46E5'><b>{type_str}</b></font>", ParagraphStyle('TypeP', fontName='Helvetica-Bold', fontSize=10, spaceAfter=8))
+        type_p = Paragraph(f"<font color='#1860A8'><b>{type_str}</b></font>", ParagraphStyle('TypeP', fontName='Helvetica-Bold', fontSize=10, spaceAfter=8))
         story.append(type_p)
         
-        title_p = Paragraph(title_str, ParagraphStyle('TitleP', fontName='Helvetica-Bold', fontSize=20, leading=24, textColor=colors.HexColor("#111827"), spaceAfter=10))
+        title_p = Paragraph(md_to_reportlab_html(title_str), ParagraphStyle('TitleP', fontName='Helvetica-Bold', fontSize=20, leading=24, textColor=colors.HexColor("#111827"), spaceAfter=10))
         story.append(title_p)
         
         meta_html = (
-            f"<b>Author:</b> India AeroVision Geospatial Network<br/>"
+            f"<b>Created by:</b> AeroVision (automatic report, text written with AI)<br/>"
             f"<b>Date:</b> {formatted_date}<br/>"
-            f"<b>Affiliation:</b> Space Applications Centre (ISRO) &amp; Central Pollution Control Board (CPCB)"
+            f"<b>Data:</b> CPCB, Copernicus Sentinel-5P, NASA FIRMS, Open-Meteo"
         )
         meta_p = Paragraph(meta_html, ParagraphStyle('MetaP', fontName='Helvetica', fontSize=8.5, leading=13, textColor=colors.HexColor("#6B7280"), spaceAfter=15))
         story.append(meta_p)
@@ -449,7 +377,7 @@ class ReportService:
         # Line separator
         line_table = Table([[""]], colWidths=[612 - 108])
         line_table.setStyle(TableStyle([
-            ('LINEBELOW', (0,0), (-1,-1), 1.5, colors.HexColor("#4F46E5")),
+            ('LINEBELOW', (0,0), (-1,-1), 1.5, colors.HexColor("#1860A8")),
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
             ('TOPPADDING', (0,0), (-1,-1), 0),
         ]))
@@ -459,11 +387,11 @@ class ReportService:
         # 2. Abstract Callout Box
         abstract_text = report.get("abstract", "")
         if abstract_text:
-            abs_p = Paragraph(f"<b>ABSTRACT:</b> {abstract_text}", abstract_style)
+            abs_p = Paragraph(f"<b>ABSTRACT:</b> {md_to_reportlab_html(abstract_text)}", abstract_style)
             abs_table = Table([[abs_p]], colWidths=[612 - 108])
             abs_table.setStyle(TableStyle([
                 ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#F9FAFB")),  # slate-50
-                ('LINELEFT', (0,0), (0,-1), 3, colors.HexColor("#4F46E5")),
+                ('LINELEFT', (0,0), (0,-1), 3, colors.HexColor("#1860A8")),
                 ('TOPPADDING', (0,0), (-1,-1), 10),
                 ('BOTTOMPADDING', (0,0), (-1,-1), 10),
                 ('LEFTPADDING', (0,0), (-1,-1), 12),
@@ -491,13 +419,15 @@ class ReportService:
         if not has_sections:
             report_content = {"results": "Data unavailable: this report has no stored content."}
 
-        for idx, sec in enumerate(sections_order, 1):
+        number = 0
+        for sec in sections_order:
             sec_text = report_content.get(sec)
             if not sec_text:
                 continue
                 
             sec_name = sec.replace("_", " ").upper()
-            sec_title = f"{idx}. {sec_name}"
+            number += 1
+            sec_title = f"{number}. {sec_name}"
             
             heading_p = Paragraph(sec_title, h1_style)
             story.append(KeepTogether([heading_p, Spacer(1, 4)]))
@@ -508,140 +438,6 @@ class ReportService:
                 
             story.append(Spacer(1, 12))
             
-        doc.build(story, canvasmaker=NumberedCanvas)
+        doc.build(story, onFirstPage=draw_watermark, onLaterPages=draw_watermark, canvasmaker=NumberedCanvas)
         buffer.seek(0)
         return buffer
-
-    async def _generate_real_ai_section(self, section: str, db_context: str, title: str, report_type: str) -> str:
-        """Attempts NVIDIA NIM + Gemini dual-AI generation, single-provider generation, or falls back to database-driven templates on error."""
-        from app.config import get_settings
-        settings = get_settings()
-        
-        api_key = settings.NVIDIA_API_KEY
-        is_nvidia_active = api_key and "placeholder" not in api_key.lower()
-        is_gemini_active = settings.GEMINI_API_KEY and "placeholder" not in settings.GEMINI_API_KEY.lower()
-        
-        full_prompt = (
-            f"You are a Senior Atmospheric Research Scientist at ISRO and CPCB.\n"
-            f"You are co-authoring a formal scientific paper/report titled: '{title}'.\n"
-            f"Document Type: {report_type.replace('_', ' ').upper()}.\n\n"
-            f"Here is the real environmental geospatial data and observations from our AeroVision database:\n"
-            f"{db_context}\n\n"
-            f"Please write a comprehensive, highly rigorous, and peer-reviewed style content for the section: {section.upper()}.\n"
-            f"Guidelines:\n"
-            f"- Use precise scientific terminology (e.g., column density, tropospheric boundary layer, advection-diffusion, radiative forcing, Pearson correlation).\n"
-            f"- Refer to the provided database statistics (like average AQI, peak values, fire detections, and model performance scores) to ground the text in observations.\n"
-            f"- Use only the numbers provided above. Never invent or estimate values. If data for a topic is missing, write 'Data unavailable' for it.\n"
-            f"- Do not use generic placeholders. Write real sentences and insert LaTeX-style math symbols if relevant (e.g. \\sigma, R^2, \\mu g/m^3).\n"
-            f"- Format in clean Markdown. Avoid outputting the section title (we will insert it ourselves).\n"
-            f"- Write only the body of this section. Be detailed, authoritative, and scientific."
-        )
-
-        # Scenario A: Dual-AI Orchestration (NVIDIA LLaMA 3.1 NIM draft + Google Gemini AI editing/peer-review)
-        if is_nvidia_active and is_gemini_active:
-            try:
-                import httpx
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                }
-                nvidia_draft = ""
-                async with httpx.AsyncClient() as client:
-                    resp = await client.post(
-                        "https://integrate.api.nvidia.com/v1/chat/completions",
-                        headers=headers,
-                        json={
-                            "model": "meta/llama-3.1-70b-instruct",
-                            "messages": [
-                                {"role": "system", "content": "You are a professional atmospheric scientist and co-author."},
-                                {"role": "user", "content": full_prompt}
-                            ],
-                            "temperature": 0.2,
-                            "max_tokens": 1200
-                        },
-                        timeout=45.0
-                    )
-                    if resp.status_code == 200:
-                        nvidia_draft = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                        print(f"Successfully generated section '{section}' draft using NVIDIA LLaMA 3.1 NIM.")
-                
-                if nvidia_draft:
-                    from google import genai
-                    client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                    refinement_prompt = (
-                        f"You are a Senior Atmospheric Research Scientist co-authoring the section: {section.upper()} "
-                        f"for the paper/report: '{title}' ({report_type.replace('_', ' ').upper()}).\n\n"
-                        f"Here is a draft written by your co-author (NVIDIA NIM):\n"
-                        f"\"\"\"\n{nvidia_draft}\n\"\"\"\n\n"
-                        f"Here is the database context they referenced:\n"
-                        f"\"\"\"\n{db_context}\n\"\"\"\n\n"
-                        f"Please review, refine, and polish this draft to make it highly academic, professional, and rigorous. "
-                        f"Improve syntax, verify that all scientific terminology is appropriate, ensure LaTeX mathematical symbols "
-                        f"(like \\sigma, R^2, \\mu g/m^3) are used correctly, and format in clean Markdown. "
-                        f"Do not write any introductory or conversational text. Output only the refined body of the section."
-                    )
-                    
-                    response = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model='gemini-2.5-flash',
-                        contents=refinement_prompt,
-                    )
-                    refined_text = response.text.strip()
-                    print(f"Successfully refined section '{section}' using Google Gemini AI.")
-                    return refined_text
-            except Exception as e:
-                print(f"Dual-AI report section generation failed: {repr(e)}. Falling back to single-provider workflow.")
-
-        # Scenario B: Single-Provider NVIDIA LLaMA 3.1 NIM
-        if is_nvidia_active:
-            try:
-                import httpx
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                }
-                async with httpx.AsyncClient() as client:
-                    resp = await client.post(
-                        "https://integrate.api.nvidia.com/v1/chat/completions",
-                        headers=headers,
-                        json={
-                            "model": "meta/llama-3.1-70b-instruct",
-                            "messages": [
-                                {"role": "system", "content": "You are a professional atmospheric scientist and co-author."},
-                                {"role": "user", "content": full_prompt}
-                            ],
-                            "temperature": 0.2,
-                            "max_tokens": 1200
-                        },
-                        timeout=45.0
-                    )
-                    if resp.status_code == 200:
-                        text = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                        print(f"Successfully generated section '{section}' using NVIDIA LLaMA 3.1 NIM.")
-                        return text
-                    else:
-                        print(f"NVIDIA NIM section generation status {resp.status_code}. Trying Gemini...")
-            except Exception as e:
-                print(f"NVIDIA NIM section generation error: {repr(e)}. Trying Gemini...")
-
-        # Scenario C: Single-Provider Google Gemini AI
-        if is_gemini_active:
-            try:
-                from google import genai
-                client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                response = await asyncio.to_thread(
-                    client.models.generate_content,
-                    model='gemini-2.5-flash',
-                    contents=full_prompt,
-                )
-                return response.text
-            except Exception as e:
-                print(f"Gemini generation error for {section}: {str(e)}.")
-                return f"Error generating section {section} using AI: {str(e)}"
-        else:
-            return f"Error generating section {section}: No AI API keys are configured."
-
-
-

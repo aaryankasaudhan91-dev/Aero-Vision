@@ -185,7 +185,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-5 right-5 text-slate-400 hover:text-slate-800 w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 transition-colors cursor-pointer text-xl"
+          className="absolute top-5 right-5 text-slate-600 hover:text-slate-800 w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 transition-colors cursor-pointer text-xl"
           aria-label="Close dialog"
         >
           <span className="leading-none">✕</span>
@@ -194,8 +194,8 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
         {!submitted ? (
           <>
             {/* Modal Header */}
-            <div>
-              <div className="flex items-center gap-2 text-xs text-purple-600 font-bold uppercase tracking-wider mb-1">
+            <div className="pr-12">
+              <div className="flex items-center gap-2 flex-wrap text-xs text-sky-700 font-bold uppercase tracking-wider mb-1">
                 <span>🔔 Early Warning Telemetry</span>
                 <span>•</span>
                 <span>National Grid Dispatch</span>
@@ -249,7 +249,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 placeholder-slate-400 transition-all focus:outline-none ${
                     touched.name && errors.name
                       ? 'border-red-500 focus:ring-1 focus:ring-red-500'
-                      : 'border-slate-300 focus:border-purple-600'
+                      : 'border-slate-300 focus:border-sky-600'
                   }`}
                   aria-invalid={!!(touched.name && errors.name)}
                   aria-describedby={touched.name && errors.name ? 'name-error' : undefined}
@@ -279,7 +279,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 placeholder-slate-400 transition-all focus:outline-none ${
                     touched.email && errors.email
                       ? 'border-red-500 focus:ring-1 focus:ring-red-500'
-                      : 'border-slate-300 focus:border-purple-600'
+                      : 'border-slate-300 focus:border-sky-600'
                   }`}
                   aria-invalid={!!(touched.email && errors.email)}
                   aria-describedby={touched.email && errors.email ? 'email-error' : undefined}
@@ -307,7 +307,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                   className={`w-full px-3.5 py-2.5 rounded-xl bg-white border text-sm text-slate-900 transition-all focus:outline-none cursor-pointer ${
                     touched.region && errors.region
                       ? 'border-red-500 focus:ring-1 focus:ring-red-500'
-                      : 'border-slate-300 focus:border-purple-600'
+                      : 'border-slate-300 focus:border-sky-600'
                   }`}
                   aria-invalid={!!(touched.region && errors.region)}
                 >
@@ -330,7 +330,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                 </label>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <label className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${
-                    threshold === 'poor' ? 'border-purple-600 bg-purple-50 text-purple-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-700'
+                    threshold === 'poor' ? 'border-sky-600 bg-sky-50 text-sky-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-700'
                   }`}>
                     <input
                       type="radio"
@@ -343,7 +343,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                     <span>Poor &amp; Severe (AQI &gt; 200)</span>
                   </label>
                   <label className={`p-2.5 rounded-xl border flex items-center gap-2 cursor-pointer transition-colors ${
-                    threshold === 'all' ? 'border-purple-600 bg-purple-50 text-purple-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-700'
+                    threshold === 'all' ? 'border-sky-600 bg-sky-50 text-sky-900 font-semibold' : 'border-slate-200 bg-slate-50 text-slate-700'
                   }`}>
                     <input
                       type="radio"
@@ -362,9 +362,9 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                 <div className="flex-1">
                   <label htmlFor="sub-captcha" className="block text-xs font-bold text-slate-800">
-                    Security Verification: What is <span className="text-purple-700 font-mono font-bold">{num1} + {num2}</span>?
+                    Security Verification: What is <span className="text-sky-700 font-mono font-bold">{num1} + {num2}</span>?
                   </label>
-                  <p className="text-[10px] text-slate-500">Protects our national pipeline from bot spam.</p>
+                  <p className="text-[11px] text-slate-600">Protects our national pipeline from bot spam.</p>
                 </div>
                 <div className="w-24">
                   <input
@@ -377,7 +377,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                     }}
                     onBlur={() => handleBlur('captcha', captchaAnswer)}
                     placeholder="Answer"
-                    className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-sm text-center text-slate-900 focus:outline-none focus:border-purple-600 font-mono font-bold"
+                    className="w-full px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-sm text-center text-slate-900 focus:outline-none focus:border-sky-600 font-mono font-bold"
                   />
                 </div>
               </div>
@@ -390,7 +390,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 !text-white rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full py-3 px-4 bg-sky-600 hover:bg-sky-700 !text-white rounded-xl text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {submitting ? (
                     <>
@@ -406,7 +406,7 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
                 </button>
               </div>
 
-              <p className="text-[11px] text-slate-500 text-center">
+              <p className="text-[11px] text-slate-600 text-center">
                 Strict adherence to the Indian DPDP Act 2023. You can unsubscribe at any instant.
               </p>
             </form>
@@ -427,27 +427,27 @@ export const AlertSubscriptionModal: React.FC<AlertModalProps> = ({ isOpen, onCl
             {/* Real telemetry badge card */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left space-y-2.5 max-w-md mx-auto">
               <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-2">
-                <span className="text-slate-500 font-medium">Subscription Ref:</span>
-                <span className="font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                <span className="text-slate-600 font-medium">Subscription Ref:</span>
+                <span className="font-mono font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
                   #AV-SUB-{activeTelemetry?.subscription_id ?? 'ACTIVE'}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-2">
-                <span className="text-slate-500 font-medium">Target Region:</span>
+                <span className="text-slate-600 font-medium">Target Region:</span>
                 <span className="font-semibold text-slate-800">{region}</span>
               </div>
               <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-2">
-                <span className="text-slate-500 font-medium">Dispatch Recipient:</span>
+                <span className="text-slate-600 font-medium">Dispatch Recipient:</span>
                 <span className="font-semibold text-slate-800">{email}</span>
               </div>
               <div className="flex items-center justify-between text-xs border-b border-slate-200 pb-2">
-                <span className="text-slate-500 font-medium">Alert Level Trigger:</span>
+                <span className="text-slate-600 font-medium">Alert Level Trigger:</span>
                 <span className="font-bold text-amber-700 uppercase">
                   {threshold} ({threshold === 'poor' ? 'AQI > 200' : threshold === 'severe' ? 'AQI > 400' : 'Any Warning'})
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs pt-0.5">
-                <span className="text-slate-500 font-medium">Current Regional Telemetry:</span>
+                <span className="text-slate-600 font-medium">Current Regional Telemetry:</span>
                 <span className="font-bold text-emerald-700 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block"></span>
                   {activeTelemetry?.active_aqi_reading != null ? `AQI ${activeTelemetry.active_aqi_reading} (${activeTelemetry.regional_air_status})` : (activeTelemetry?.regional_air_status || 'Grid Online & Synced')}

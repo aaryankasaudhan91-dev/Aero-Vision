@@ -35,7 +35,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
           <div className="w-20 h-20 rounded-full bg-sky-50/90 border border-sky-200 flex items-center justify-center text-3xl shadow-xs">
             🛰️
           </div>
-          <div className="absolute -top-1 -right-2 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-mono font-bold shadow-xs">
+          <div className="absolute -top-1 -right-2 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-mono font-bold shadow-xs">
             SIGNAL 404
           </div>
         </div>
@@ -48,7 +48,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-heading font-extrabold text-slate-900 mt-1">
             404 - Coordinate Not Found
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-2 max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-md mx-auto leading-relaxed">
             The requested atmospheric telemetry or geospatial vector{' '}
             {currentPath && (
               <code className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-slate-800 text-[11px] border border-slate-200">
@@ -79,7 +79,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
 
         {/* Quick Route Directory Grid */}
         <div className="pt-4 border-t border-slate-100 text-left">
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider font-heading mb-3 text-center sm:text-left">
+          <div className="text-[11px] font-bold text-slate-600 uppercase tracking-wider font-heading mb-3 text-center sm:text-left">
             Available Atmospheric Modules
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -95,7 +95,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
                     {dest.title}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1 line-clamp-1">
+                <p className="text-[11px] text-slate-600 mt-1 line-clamp-1">
                   {dest.desc}
                 </p>
               </button>
@@ -104,7 +104,7 @@ export const NotFound: React.FC<NotFoundProps> = ({ onNavigateHome, attemptedRou
         </div>
 
         {/* Support & Privacy footer */}
-        <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+        <div className="text-[11px] text-slate-600 pt-2 border-t border-slate-100">
           Need technical documentation? Access our{' '}
           <button
             onClick={() => handleReturn('reports')}

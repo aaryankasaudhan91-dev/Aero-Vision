@@ -11,7 +11,7 @@ export const PrivacyPolicy: React.FC = () => {
       <div className="p-6 md:p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-8 text-slate-700 dark:text-slate-300">
         {/* Header Banner */}
         <div className="border-b border-slate-200 dark:border-slate-800 pb-6">
-          <div className="flex items-center gap-2 text-xs text-purple-700 dark:text-purple-400 font-bold uppercase tracking-wider mb-2">
+          <div className="flex items-center gap-2 text-xs text-sky-700 dark:text-sky-400 font-bold uppercase tracking-wider mb-2">
             <span>Academic Student Research Project</span>
             <span>•</span>
             <span>Educational & Open Science Privacy Notice</span>
@@ -19,22 +19,22 @@ export const PrivacyPolicy: React.FC = () => {
           <h1 className="text-3xl md:text-4xl font-extrabold text-slate-950 dark:text-white tracking-tight">
             Privacy Policy
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-2">
+          <p className="text-slate-600 dark:text-slate-600 text-sm mt-2">
             Project Leads & Developers: <strong>Aaryan Kasaudhan, Akshay Paswan, Jitendra Choudhary</strong> | Educational Student Research Project | Last Updated: September 2026
           </p>
         </div>
 
         {/* Quick Action Box */}
-        <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="p-4 rounded-2xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-bold text-purple-900 dark:text-purple-200">Student Project Privacy Commitment</h2>
-            <p className="text-xs text-purple-800/80 dark:text-purple-300/80 mt-0.5">
+            <h2 className="text-sm font-bold text-sky-900 dark:text-sky-200">Student Project Privacy Commitment</h2>
+            <p className="text-xs text-sky-800/80 dark:text-sky-300/80 mt-0.5">
               This is a non-commercial educational project. We do not sell, monetize, or track your personal information.
             </p>
           </div>
           <button
             onClick={handleOpenCookieSettings}
-            className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl shadow-md transition-all cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold rounded-xl shadow-md transition-all cursor-pointer whitespace-nowrap"
           >
             ⚙️ Manage Cookie Preferences
           </button>
@@ -101,12 +101,12 @@ export const PrivacyPolicy: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-900/60">
                   <tr>
-                    <td className="p-3 font-mono text-purple-700 dark:text-purple-300 font-semibold">aerovision_cookie_consent_status</td>
+                    <td className="p-3 font-mono text-sky-700 dark:text-sky-300 font-semibold">aerovision_cookie_consent_status</td>
                     <td className="p-3">Remembers your banner acknowledgment choice</td>
                     <td className="p-3">Persistent (Browser Local Storage)</td>
                   </tr>
                   <tr>
-                    <td className="p-3 font-mono text-purple-700 dark:text-purple-300 font-semibold">aerovision_cookie_preferences</td>
+                    <td className="p-3 font-mono text-sky-700 dark:text-sky-300 font-semibold">aerovision_cookie_preferences</td>
                     <td className="p-3">Remembers UI display preferences</td>
                     <td className="p-3">Persistent (Browser Local Storage)</td>
                   </tr>
@@ -139,7 +139,7 @@ export const PrivacyPolicy: React.FC = () => {
               <p className="font-bold text-slate-950 dark:text-white text-sm">Project AeroVision — Student Research Project</p>
               <p>Lead Developers & Student Researchers: <strong>Aaryan Kasaudhan, Akshay Paswan, Jitendra Choudhary</strong></p>
               <p>
-                Email: <a href="mailto:aaryankasaudhan91@gmail.com" className="text-purple-600 dark:text-purple-400 font-semibold hover:underline">aaryankasaudhan91@gmail.com</a>
+                Email: <a href="mailto:aaryankasaudhan91@gmail.com" className="text-sky-600 dark:text-sky-400 font-semibold hover:underline">aaryankasaudhan91@gmail.com</a>
               </p>
               <p>Nature: Academic & Non-Commercial Student Project, India</p>
             </div>

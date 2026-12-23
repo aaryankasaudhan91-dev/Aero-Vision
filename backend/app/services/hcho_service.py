@@ -5,15 +5,32 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from loguru import logger
 from app.database import supabase
+from app.geospatial.india import in_india
 from app.services.utils import find_nearest_date, latest_window
+
+
+def fetch_readings(start: date, end: date) -> List[Dict]:
+    """Every HCHO reading inside India between two dates."""
+    rows = []
+    while True:  # the database returns 1,000 rows at most
+        batch = supabase.table("tropomi_products").select("observed_date, latitude, longitude, column_value").eq(
+            "product_type", "HCHO").gte("observed_date", str(start)).lte("observed_date", str(end)).order("id").range(
+            len(rows), len(rows) + 999).execute().data or []
+        rows += batch
+        if len(batch) < 1000:
+            return [r for r in rows if r["column_value"] is not None and in_india(r["latitude"], r["longitude"])]
+
+
+def _inside_india(hotspots: Optional[List[Dict]]) -> List[Dict]:
+    return [h for h in hotspots or [] if in_india(h.get("centroid_lat"), h.get("centroid_lon"))]
 
 
 class HCHOService:
     """Service layer for HCHO concentration and hotspot analysis."""
 
-    def __init__(self):
-        self._hotspot_lock = asyncio.Lock()
-        self._computed_dates = set()
+    # Shared by all instances, so two of them never store the same day twice
+    _hotspot_lock = asyncio.Lock()
+    _computed_dates: set = set()
 
     async def _compute_hotspots(self, day: str, season: str) -> None:
         """Detect hotspots once per date, off the event loop so other requests keep working."""
@@ -26,6 +43,13 @@ class HCHOService:
             await asyncio.to_thread(lambda: asyncio.run(HCHOHotspotDetector().detect_hotspots(day, day, season)))
             self._computed_dates.add(day)
 
+    async def get_readings(self, date: Optional[date] = None) -> List[Dict]:
+        """Every HCHO reading inside India on the nearest date with data."""
+        day = find_nearest_date("tropomi_products", "observed_date", date or datetime.now(timezone.utc).date(),
+                                {"product_type": "HCHO"})
+
+        return await asyncio.to_thread(fetch_readings, day, day)
+
     async def get_overview(
         self, date: Optional[date] = None, state: Optional[str] = None,
         season: Optional[str] = None
@@ -35,11 +59,8 @@ class HCHOService:
 
         current_query_date = find_nearest_date("tropomi_products", "observed_date", target_date, {"product_type": "HCHO"})
 
-        query = supabase.table("tropomi_products").select("column_value, latitude, longitude").eq("product_type", "HCHO").eq("observed_date", str(current_query_date))
-        res = await asyncio.to_thread(query.limit(2000).execute)
-        obs_data = res.data or []
-
-        hcho_vals = [r["column_value"] for r in obs_data if r.get("column_value") is not None]
+        readings = await asyncio.to_thread(fetch_readings, current_query_date, current_query_date)
+        hcho_vals = [r["column_value"] for r in readings]
         avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else None
 
         hotspots_data = []
@@ -59,9 +80,9 @@ class HCHOService:
             hq = hq.eq("state", state)
         if season:
             hq = hq.eq("season", season)
-        h_res = await asyncio.to_thread(hq.limit(100).execute)
-        hotspots_data = h_res.data or []
-        total_hotspots = h_res.count or len(hotspots_data)
+        h_res = await asyncio.to_thread(hq.limit(1000).execute)
+        hotspots_data = _inside_india(h_res.data)
+        total_hotspots = len(hotspots_data)
 
         regions = {}
         for h in hotspots_data:
@@ -153,7 +174,7 @@ class HCHOService:
             query = query.gte("mean_hcho", min_hcho)
 
         result = await asyncio.to_thread(query.order("mean_hcho", desc=True).limit(limit).execute)
-        return result.data or []
+        return _inside_india(result.data)
 
     async def get_hotspot_regions(self) -> List[Dict]:
         """Get aggregated hotspot region summary."""
@@ -163,7 +184,7 @@ class HCHOService:
                 "detection_method, centroid_lat, centroid_lon"
             ).execute
         )
-        data = result.data or []
+        data = _inside_india(result.data)
 
         regions = {}
         for h in data:
@@ -212,7 +233,7 @@ class HCHOService:
         if year:
             query = query.gte("period_start", f"{year}-01-01").lte("period_end", f"{year}-12-31")
         result = await asyncio.to_thread(query.order("mean_hcho", desc=True).limit(200).execute)
-        return result.data or []
+        return _inside_india(result.data)
 
     async def get_trends(
         self, start_date: date, end_date: date,
@@ -222,14 +243,7 @@ class HCHOService:
         start_date, end_date = latest_window(
             "tropomi_products", "observed_date", start_date, end_date, {"product_type": "HCHO"}
         )
-        query = supabase.table("tropomi_products").select(
-            "observed_date, column_value, latitude, longitude"
-        ).eq("product_type", "HCHO").gte(
-            "observed_date", str(start_date)
-        ).lte("observed_date", str(end_date))
-
-        result = await asyncio.to_thread(query.order("observed_date").limit(5000).execute)
-        data = result.data or []
+        data = await asyncio.to_thread(fetch_readings, start_date, end_date)
 
         # Aggregate to daily means
         daily = {}
@@ -286,20 +300,16 @@ class HCHOService:
         today = datetime.now(timezone.utc).date()
         current_query_date = find_nearest_date("tropomi_products", "observed_date", today, {"product_type": "HCHO"})
 
-        # Query latest TROPOMI data for this date
-        query = supabase.table("tropomi_products").select("column_value, latitude, longitude, observed_date").eq("product_type", "HCHO").eq("observed_date", str(current_query_date))
-        res = await asyncio.to_thread(query.limit(2000).execute)
-        obs_data = res.data or []
-
-        hcho_vals = [r["column_value"] for r in obs_data if r.get("column_value") is not None]
+        readings = await asyncio.to_thread(fetch_readings, current_query_date, current_query_date)
+        hcho_vals = [r["column_value"] for r in readings]
         avg_hcho = sum(hcho_vals) / len(hcho_vals) if hcho_vals else None
 
         # Fetch active hotspots for this date
         hq = supabase.table("hcho_hotspots").select("*").eq("hotspot_date", str(current_query_date))
         if state:
             hq = hq.eq("state", state)
-        h_res = await asyncio.to_thread(hq.limit(100).execute)
-        hotspots = h_res.data or []
+        h_res = await asyncio.to_thread(hq.limit(1000).execute)
+        hotspots = _inside_india(h_res.data)
 
         # Recent live events log
         events = []

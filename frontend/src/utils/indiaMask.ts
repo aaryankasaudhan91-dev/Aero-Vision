@@ -97,7 +97,8 @@ export function clipCanvasToIndia(
   minLat: number,
   maxLat: number,
   minLon: number,
-  maxLon: number
+  maxLon: number,
+  rowOf: (lat: number) => number = (lat) => (maxLat - lat) / (maxLat - minLat)
 ): HTMLCanvasElement {
   const targetCanvas = document.createElement('canvas');
   const outWidth = 600;
@@ -121,7 +122,7 @@ export function clipCanvasToIndia(
     const ring = poly[0];
     ring.forEach(([lon, lat], i) => {
       const x = ((lon - minLon) / (maxLon - minLon)) * outWidth;
-      const y = ((maxLat - lat) / (maxLat - minLat)) * outHeight;
+      const y = rowOf(lat) * outHeight;
       if (i === 0) {
         ctx.moveTo(x, y);
       } else {

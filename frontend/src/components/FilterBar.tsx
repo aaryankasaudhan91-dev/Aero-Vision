@@ -65,7 +65,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:flex-wrap gap-3 sm:gap-4 items-end flex-1">
         {/* State Filter */}
         <div className="flex flex-col gap-1 w-full md:w-auto">
-          <label htmlFor="filter-state-select" className="text-[10px] text-slate-500 font-bold uppercase tracking-wider font-heading">
+          <label htmlFor="filter-state-select" className="text-[11px] text-slate-600 font-bold uppercase tracking-wider font-heading">
             Region / State
           </label>
           <select
@@ -88,7 +88,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         {/* City Filter */}
         {setSelectedCity && cities && (
           <div className="flex flex-col gap-1 w-full md:w-auto">
-            <label htmlFor="filter-city-select" className="text-[10px] text-slate-500 font-bold uppercase tracking-wider font-heading">
+            <label htmlFor="filter-city-select" className="text-[11px] text-slate-600 font-bold uppercase tracking-wider font-heading">
               City
             </label>
             <select
@@ -110,13 +110,13 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         {/* Date Filter */}
         <div className="flex flex-col gap-1 w-full md:w-auto">
           <div className="flex items-center justify-between gap-2">
-            <label htmlFor="filter-date-input" className="text-[10px] text-slate-500 font-bold uppercase tracking-wider font-heading">
+            <label htmlFor="filter-date-input" className="text-[11px] text-slate-600 font-bold uppercase tracking-wider font-heading">
               Observation Date
             </label>
             <button
               type="button"
               onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
-              className="text-[10px] font-bold text-rose-600 hover:text-rose-700 uppercase tracking-wider flex items-center gap-1 px-2 py-1 min-h-[30px] rounded-md hover:bg-rose-50 transition-colors cursor-pointer"
+              className="text-[11px] font-bold text-rose-700 hover:text-rose-700 uppercase tracking-wider flex items-center gap-1 px-2 py-1 min-h-[30px] rounded-md hover:bg-rose-50 transition-colors cursor-pointer"
               title="Set to today's real-time feed"
               aria-label="Set observation date to today"
             >
@@ -140,7 +140,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         {/* Pollutant Filter */}
         {pollutants && selectedPollutant && setSelectedPollutant && (
           <div className="flex flex-col gap-1 w-full md:w-auto">
-            <label htmlFor="filter-pollutant-select" className="text-[10px] text-slate-500 font-bold uppercase tracking-wider font-heading">
+            <label htmlFor="filter-pollutant-select" className="text-[11px] text-slate-600 font-bold uppercase tracking-wider font-heading">
               Target Pollutant
             </label>
             <select

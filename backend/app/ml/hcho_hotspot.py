@@ -36,14 +36,10 @@ class HCHOHotspotDetector:
         self, start_date: str, end_date: str, season: str = "annual"
     ) -> Dict[str, List[Dict]]:
         """Run all hotspot detection methods and store results."""
-        # Fetch HCHO data
-        result = supabase.table("tropomi_products").select(
-            "observed_date, latitude, longitude, column_value"
-        ).eq("product_type", "HCHO").gte(
-            "observed_date", start_date
-        ).lte("observed_date", end_date).limit(50000).execute()
+        from app.services.hcho_service import fetch_readings
 
-        data = result.data or []
+        # Only readings inside India, so the thresholds describe India
+        data = fetch_readings(start_date, end_date)
         if not data:
             logger.warning(f"No HCHO data found for hotspot detection between {start_date} and {end_date}")
             return {"hotspots": []}

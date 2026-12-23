@@ -39,7 +39,6 @@ export const TransportDashboard: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   const [metrics, setMetrics] = useState<TransportMetrics>(NO_METRICS);
-  const [windVectors, setWindVectors] = useState<any[]>([]);
   const [trajectory, setTrajectory] = useState<any[]>([]);
   const [radarData, setRadarData] = useState<any[]>([]);
   const [attribution, setAttribution] = useState<any[]>([]);
@@ -58,7 +57,6 @@ export const TransportDashboard: React.FC = () => {
         date: selectedDate,
       });
       const vectors = vectorsRes.data || [];
-      setWindVectors(vectors);
 
       // Populate Radar Chart (Wind Rose) dynamically from wind vectors
       if (vectors.length > 0) {
@@ -155,7 +153,6 @@ export const TransportDashboard: React.FC = () => {
     } catch (err) {
       console.error("Error fetching transport data:", err);
       setMetrics(NO_METRICS);
-      setWindVectors([]);
       setTrajectory([]);
       setRadarData([]);
       setAttribution([]);
@@ -187,7 +184,7 @@ export const TransportDashboard: React.FC = () => {
             <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent"></span>
           )}
         </h1>
-        <p className="text-slate-500 text-sm mt-1">
+        <p className="text-slate-600 text-sm mt-1">
           Meteorological integration using 850hPa pressure level wind fields to trace inter-state smoke pathways.
         </p>
       </div>
@@ -203,20 +200,20 @@ export const TransportDashboard: React.FC = () => {
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 perspective-1000">
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading">
             Mean Wind Speed (850 hPa)
           </span>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
               {formatValue(metrics.avg_speed, 1)}
             </span>
-            <span className="text-xs font-mono text-slate-500 font-semibold">m/s</span>
+            <span className="text-xs font-mono text-slate-600 font-semibold">m/s</span>
           </div>
-          <span className="text-xs text-slate-500 block mt-1">Advection kinetic velocity</span>
+          <span className="text-xs text-slate-600 block mt-1">Advection kinetic velocity</span>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-amber-700 font-heading">
             Wind Direction Vector
           </span>
           <div className="mt-3 flex items-baseline gap-2">
@@ -227,31 +224,31 @@ export const TransportDashboard: React.FC = () => {
               {metrics.wind_dir === null ? 'Data unavailable' : getWindDirectionLabel(metrics.wind_dir)}
             </span>
           </div>
-          <span className="text-xs text-slate-500 block mt-1">Prevailing compass azimuth</span>
+          <span className="text-xs text-slate-600 block mt-1">Prevailing compass azimuth</span>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-sky-700 font-heading">
             24-hr Transport Reach
           </span>
           <div className="mt-3 flex items-baseline gap-1.5">
             <span className="text-4xl font-extrabold text-sky-700 font-heading tracking-tight">
               {formatValue(metrics.dist_km, 0)}
             </span>
-            <span className="text-xs font-mono text-slate-500 font-semibold">km / day</span>
+            <span className="text-xs font-mono text-slate-600 font-semibold">km / day</span>
           </div>
-          <span className="text-xs text-slate-500 block mt-1">Theoretical particle travel radius</span>
+          <span className="text-xs text-slate-600 block mt-1">Theoretical particle travel radius</span>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-teal-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-teal-700 font-heading">
             Primary Upwind Sector
           </span>
           <div className="mt-3">
             <span className="text-xl font-extrabold text-teal-700 font-heading truncate block">
               {metrics.primary_source}
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Upwind contribution zone</span>
+            <span className="text-xs text-slate-600 block mt-1">Upwind contribution zone</span>
           </div>
         </div>
       </div>
@@ -259,38 +256,28 @@ export const TransportDashboard: React.FC = () => {
       {/* Map & Diagrams */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Spatial Map with Trajectory Polylines */}
-        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[420px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[640px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3">
             <h3 className="text-sm font-heading font-bold text-slate-900">
               Lagrangian Back-Trajectories & Wind Field
             </h3>
-            <span className="text-xs font-mono text-slate-500">24-hour Backward Advection</span>
+            <span className="text-xs font-mono text-slate-600">Air path to Delhi, last 72 hours</span>
           </div>
 
           <div className="flex-1 rounded-xl overflow-hidden relative border border-slate-100">
             <IndiaMap
               points={[
-                { latitude: 28.6139, longitude: 77.2090, value: 35, label: 'Receptor: Delhi NCR', state: 'Delhi', color: '#0284c7' },
+                { latitude: 28.6139, longitude: 77.2090, value: 35, label: 'Receptor: Delhi NCR', state: 'Delhi', color: '#123a7a' },
                 ...trajectory.map((pt: any) => ({
                   latitude: pt.lat,
                   longitude: pt.lon,
                   value: 15,
                   label: `Trajectory point: hour ${pt.hour} (${pt.lat}, ${pt.lon})`,
                   state: 'Back-Trajectory',
-                  color: '#d97706'
+                  color: '#d92b3a'
                 })),
-                ...windVectors.filter((_, idx) => idx % 25 === 0).map((vec: any) => ({
-                  latitude: vec.lat,
-                  longitude: vec.lon,
-                  value: vec.speed,
-                  label: `Wind Grid: ${vec.direction}° (${vec.speed} m/s)`,
-                  state: 'Meteorological Grid',
-                  color: '#0d9488',
-                  wind_direction: vec.direction,
-                  wind_speed: vec.speed
-                })).filter((p: any) => p.latitude && p.longitude)
               ]}
-              dataType="pollutant"
+              dataType="trace"
             />
           </div>
         </div>
@@ -303,29 +290,29 @@ export const TransportDashboard: React.FC = () => {
                 <h3 className="text-xs font-heading font-bold text-slate-800 uppercase tracking-wider">
                   Source Sector Attribution
                 </h3>
-                <span className="text-[10px] font-mono text-slate-500">% Contribution</span>
+                <span className="text-[11px] font-mono text-slate-600">% Contribution</span>
               </div>
               <div className="h-[210px] mb-4 min-w-0">
                 {attribution && attribution.length > 0 ? (
                   <ResponsiveContainer width="100%" height={210} minWidth={100} minHeight={150}>
                     <BarChart data={attribution} layout="vertical" margin={{ left: 10, right: 20, top: 5, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis type="number" stroke="#94a3b8" fontSize={10} unit="%" tickLine={false} />
-                      <YAxis dataKey="region" type="category" stroke="#64748b" fontSize={9} width={90} tickLine={false} />
+                      <XAxis type="number" stroke="#475569" fontSize={11} unit="%" tickLine={false} />
+                      <YAxis dataKey="region" type="category" stroke="#475569" fontSize={11} width={90} tickLine={false} />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#ffffff',
                           borderColor: '#e2e8f0',
-                          borderRadius: '0.75rem',
+                          borderRadius: 0,
                           boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
                           fontSize: '11px',
                         }}
                       />
-                      <Bar dataKey="percentage" fill="#0284c7" radius={[0, 4, 4, 0]} />
+                      <Bar dataKey="percentage" fill="#1860a8" radius={0} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-3 border border-dashed border-slate-200 rounded-xl">
+                  <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-3 border border-dashed border-slate-200 rounded-xl">
                     <span className="text-xl mb-1">📊</span>
                     <span className="text-xs font-medium text-slate-600">No Attribution Data</span>
                   </div>
@@ -337,20 +324,20 @@ export const TransportDashboard: React.FC = () => {
                   <h3 className="text-xs font-heading font-bold text-slate-800 uppercase tracking-wider">
                     Wind Rose Frequency
                   </h3>
-                  <span className="text-[10px] font-mono text-slate-500">Compass Octants</span>
+                  <span className="text-[11px] font-mono text-slate-600">Compass Octants</span>
                 </div>
                 <div className="h-[180px] min-w-0">
                   {radarData && radarData.length > 0 ? (
                     <ResponsiveContainer width="100%" height={180} minWidth={100} minHeight={150}>
                       <RadarChart cx="50%" cy="50%" outerRadius="75%" data={radarData}>
                         <PolarGrid stroke="#e2e8f0" />
-                        <PolarAngleAxis dataKey="subject" stroke="#64748b" fontSize={9} />
-                        <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#94a3b8" fontSize={8} />
-                        <Radar name="Wind Frequency" dataKey="A" stroke="#0284c7" fill="#0284c7" fillOpacity={0.25} />
+                        <PolarAngleAxis dataKey="subject" stroke="#475569" fontSize={11} />
+                        <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#475569" fontSize={11} />
+                        <Radar name="Wind Frequency" dataKey="A" stroke="#1860a8" fill="#1860a8" fillOpacity={0.25} />
                       </RadarChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-3 border border-dashed border-slate-200 rounded-xl">
+                    <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-3 border border-dashed border-slate-200 rounded-xl">
                       <span className="text-xl mb-1">🧭</span>
                       <span className="text-xs font-medium text-slate-600">No Wind Rose Data</span>
                     </div>

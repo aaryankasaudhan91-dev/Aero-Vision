@@ -23,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
             <p className="text-slate-500 text-xs leading-relaxed">
               National-Scale Geospatial Atmospheric Telemetry & Surface AQI Prediction Platform over India. Ingesting Sentinel-5P TROPOMI, CPCB CAAQMS sensors, and Open-Meteo weather.
             </p>
-            <div className="flex items-center gap-2 text-[10px] text-teal-700 font-mono">
+            <div className="flex items-center gap-2 text-[11px] text-teal-700 font-mono">
               <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse"></span>
               All Telemetry Pipelines Operational
             </div>
@@ -36,7 +36,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('aqi')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   CPCB Ground AQI Overview
                 </button>
@@ -44,7 +44,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('pollutants')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   Pollutant Maps (PM2.5 &amp; PM10)
                 </button>
@@ -52,7 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('hcho')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   Sentinel-5P HCHO Hotspots
                 </button>
@@ -60,7 +60,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('fire')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   NASA FIRMS Active Fire Correlation
                 </button>
@@ -68,7 +68,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('weather')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   7-Day Weather Forecasts
                 </button>
@@ -85,10 +85,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   href="https://cpcb.nic.in"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-sky-600 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
+                  className="hover:text-sky-700 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
                 >
                   <span>CPCB CAAQMS India</span>
-                  <span className="text-[10px] opacity-70">↗</span>
+                  <span className="text-[11px] opacity-70">↗</span>
                 </a>
               </li>
               <li>
@@ -96,10 +96,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   href="https://www.isro.gov.in"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-sky-600 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
+                  className="hover:text-sky-700 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
                 >
                   <span>ISRO Space Applications Centre</span>
-                  <span className="text-[10px] opacity-70">↗</span>
+                  <span className="text-[11px] opacity-70">↗</span>
                 </a>
               </li>
               <li>
@@ -107,10 +107,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   href="https://firms.modaps.eosdis.nasa.gov"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-sky-600 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
+                  className="hover:text-sky-700 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
                 >
                   <span>NASA FIRMS Fire Telemetry</span>
-                  <span className="text-[10px] opacity-70">↗</span>
+                  <span className="text-[11px] opacity-70">↗</span>
                 </a>
               </li>
               <li>
@@ -118,10 +118,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   href="https://cds.climate.copernicus.eu"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-sky-600 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
+                  className="hover:text-sky-700 transition-colors inline-flex items-center gap-1 py-1.5 min-h-[30px]"
                 >
                   <span>Copernicus Climate Data Store</span>
-                  <span className="text-[10px] opacity-70">↗</span>
+                  <span className="text-[11px] opacity-70">↗</span>
                 </a>
               </li>
             </ul>
@@ -134,7 +134,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('privacy')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   Privacy Policy (DPDP &amp; GDPR)
                 </button>
@@ -142,7 +142,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('terms')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   Terms &amp; Conditions
                 </button>
@@ -150,10 +150,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={handleOpenCookies}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left flex items-center gap-1.5 py-1.5 min-h-[30px]"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left flex items-center gap-1.5 py-1.5 min-h-[30px]"
                 >
                   <span>Cookie Preferences</span>
-                  <span className="text-[10px] px-1.5 py-0.5 bg-sky-50 text-sky-700 rounded font-semibold border border-sky-200">
+                  <span className="text-[11px] px-1.5 py-0.5 bg-sky-50 text-sky-700 rounded font-semibold border border-sky-200">
                     Config
                   </span>
                 </button>
@@ -161,7 +161,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <li>
                 <button
                   onClick={() => onNavigate('reports')}
-                  className="hover:text-sky-600 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
+                  className="hover:text-sky-700 transition-colors cursor-pointer text-left py-1.5 min-h-[30px] inline-flex items-center"
                 >
                   Research Reports Archive
                 </button>

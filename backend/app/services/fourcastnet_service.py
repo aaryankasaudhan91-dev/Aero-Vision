@@ -1,7 +1,5 @@
 """Weather forecast service. Forecasts come from Open-Meteo; NVIDIA and Gemini only write the commentary."""
 
-import os
-import aiohttp
 import asyncio
 import time
 from datetime import datetime, date, timedelta
@@ -9,10 +7,8 @@ from typing import List, Dict, Any, Optional, Tuple
 from app.data_status import note_data_date
 from app.services import weather_feed
 from app.database import supabase
-from app.config import get_settings
+from app.services.ai_client import AIUnavailable, ask_ai, unsupported_numbers
 from loguru import logger
-
-settings = get_settings()
 
 class FourCastNetService:
     """Service to refresh and retrieve weather forecasts."""
@@ -257,119 +253,17 @@ class FourCastNetService:
             
         var_name = variable.replace("_", " ").title()
         
-        api_key = settings.NVIDIA_API_KEY
-        is_nvidia_active = api_key and "placeholder" not in api_key.lower()
-        is_gemini_active = settings.GEMINI_API_KEY and "placeholder" not in settings.GEMINI_API_KEY.lower()
-        
-        if is_nvidia_active and is_gemini_active:
-            try:
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                }
-                nvidia_prompt = (
-                    f"Write a concise, highly technical 1-sentence physical/meteorological analysis of {var_name} over India "
-                    f"for {target_date_str} based on the following actual statistics: "
-                    f"Mean: {mean_val:.2f}, Min: {min_val:.2f}, Max: {max_val:.2f}. "
-                    f"Focus strictly on physical atmospheric dynamics, gradients, and circulation patterns."
-                )
-                
-                nvidia_commentary = ""
-                async with aiohttp.ClientSession() as session:
-                    async with session.post(
-                        "https://integrate.api.nvidia.com/v1/chat/completions",
-                        headers=headers,
-                        json={
-                            "model": "meta/llama-3.1-70b-instruct",
-                            "messages": [
-                                {"role": "system", "content": "You are a Senior Meteorological AI Assistant. Keep response strictly under 35 words and do not output introductory text."},
-                                {"role": "user", "content": nvidia_prompt}
-                            ],
-                            "temperature": 0.2,
-                            "max_tokens": 80
-                        },
-                        timeout=25.0
-                    ) as resp:
-                        if resp.status == 200:
-                            res_json = await resp.json()
-                            nvidia_commentary = res_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                
-                if nvidia_commentary:
-                    from google import genai
-                    client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                    gemini_prompt = (
-                        f"NVIDIA's physical meteorological analysis for {var_name} on {target_date_str} is:\n"
-                        f"\"{nvidia_commentary}\"\n\n"
-                        f"Based on this and these statistics (Mean: {mean_val:.2f}, Min: {min_val:.2f}, Max: {max_val:.2f}), "
-                        f"write a concise, 1-sentence scientific commentary explaining the environmental, pollutant dispersion, or public health implications. "
-                        f"Focus on how these conditions affect air quality/transport."
-                    )
-                    
-                    response = client.models.generate_content(
-                        model='gemini-3.5-flash',
-                        contents=gemini_prompt,
-                    )
-                    gemini_commentary = response.text.strip()
-                    
-                    combined_commentary = f"{nvidia_commentary} {gemini_commentary}"
-                    return {"commentary": combined_commentary, "source": "NVIDIA & Gemini Dual-AI"}
-            except Exception as e:
-                logger.error(f"Dual-AI weather commentary generation failed: {repr(e)}")
-
-        if is_nvidia_active:
-            try:
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                }
-                prompt = (
-                    f"Write a concise, highly technical 2-sentence meteorological analysis of {var_name} over India "
-                    f"for {target_date_str} based on the following actual statistics: "
-                    f"Mean: {mean_val:.2f}, Min: {min_val:.2f}, Max: {max_val:.2f}. "
-                    f"Discuss atmospheric dispersion, convective mixing, or transport impacts based on these values."
-                )
-                async with aiohttp.ClientSession() as session:
-                    async with session.post(
-                        "https://integrate.api.nvidia.com/v1/chat/completions",
-                        headers=headers,
-                        json={
-                            "model": "meta/llama-3.1-70b-instruct",
-                            "messages": [
-                                {"role": "system", "content": "You are a Senior Meteorological AI Assistant. Keep response strictly under 60 words and do not output introductory text."},
-                                {"role": "user", "content": prompt}
-                            ],
-                            "temperature": 0.2,
-                            "max_tokens": 120
-                        },
-                        timeout=25.0
-                    ) as resp:
-                        if resp.status == 200:
-                            res_json = await resp.json()
-                            commentary = res_json.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                            return {"commentary": commentary, "source": "NVIDIA LLaMA 3.1 NIM"}
-            except Exception as e:
-                logger.warning(f"Failed to generate NVIDIA NIM commentary: {repr(e)}")
-
-        if is_gemini_active:
-            try:
-                from google import genai
-                client = genai.Client(api_key=settings.GEMINI_API_KEY)
-                prompt = (
-                    f"Write a concise, highly technical 2-sentence meteorological analysis of {var_name} over India "
-                    f"for {target_date_str} based on the following actual statistics: "
-                    f"Mean: {mean_val:.2f}, Min: {min_val:.2f}, Max: {max_val:.2f}. "
-                    f"Discuss atmospheric dispersion, convective mixing, or transport impacts based on these values."
-                )
-                response = client.models.generate_content(
-                    model='gemini-3.5-flash',
-                    contents=prompt,
-                )
-                commentary = response.text.strip()
-                return {"commentary": commentary, "source": "Google Gemini AI"}
-            except Exception as e:
-                logger.warning(f"Failed to generate Gemini commentary: {repr(e)}")
+        facts = f"{target_date_str} Mean: {mean_val:.1f}, Min: {min_val:.1f}, Max: {max_val:.1f}."
+        try:
+            text, source = await ask_ai(
+                f"Write a clear 2-sentence comment, under 60 words, on {var_name} over India for {target_date_str}, "
+                f"based only on these statistics: {facts} Say what they can mean for how pollution spreads. "
+                "Use no other numbers and no introduction."
+            )
+            if not unsupported_numbers(text, facts):
+                return {"commentary": text, "source": source}
+        except AIUnavailable:
+            pass
 
         # No AI available: state the real statistics only
         return {

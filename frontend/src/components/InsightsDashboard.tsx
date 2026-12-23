@@ -87,7 +87,7 @@ export const InsightsDashboard: React.FC = () => {
               <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent"></span>
             )}
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-slate-600 text-sm mt-1">
             Domain-specific atmospheric alerts, automated anomaly detection, and scientific summaries.
           </p>
         </div>
@@ -110,7 +110,7 @@ export const InsightsDashboard: React.FC = () => {
 
       {/* List of Alerts */}
       <div className="space-y-4">
-        <h3 className="text-xs font-heading font-bold text-slate-500 uppercase tracking-wider">
+        <h3 className="text-xs font-heading font-bold text-slate-600 uppercase tracking-wider">
           Active Environmental Telemetry Briefings
         </h3>
         
@@ -123,14 +123,14 @@ export const InsightsDashboard: React.FC = () => {
               <div className="space-y-2 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-lg">{getInsightIcon(ins.insight_type)}</span>
-                  <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${getSeverityBadge(ins.severity)}`}>
+                  <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${getSeverityBadge(ins.severity)}`}>
                     {ins.severity}
                   </span>
                   <span className="text-xs text-sky-800 font-bold uppercase tracking-wider font-heading">
                     {ins.insight_type.replace('_', ' ')}
                   </span>
                   <span className="text-slate-300">•</span>
-                  <span className="text-xs text-slate-500 font-medium">Region: {ins.region}</span>
+                  <span className="text-xs text-slate-600 font-medium">Region: {ins.region}</span>
                 </div>
                 
                 <h4 className="text-sm font-heading font-bold text-slate-900">{ins.title}</h4>
@@ -138,7 +138,7 @@ export const InsightsDashboard: React.FC = () => {
                 
                 {(ins.recommended_action || ins.detailed_text) && (
                   <div className="mt-3 p-3.5 bg-slate-50/90 rounded-xl border border-slate-200/80">
-                    <span className="text-[10px] font-bold text-teal-800 uppercase tracking-wider block mb-1 font-heading">
+                    <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider block mb-1 font-heading">
                       🛡️ Scientific Action Recommendation
                     </span>
                     <p className="text-xs text-slate-600 leading-relaxed">{ins.recommended_action || ins.detailed_text}</p>
@@ -150,9 +150,9 @@ export const InsightsDashboard: React.FC = () => {
         </div>
 
         {insights.length === 0 && !loading && (
-          <div className="h-44 flex flex-col items-center justify-center text-slate-400 gap-2 glass-card rounded-2xl border border-slate-200">
+          <div className="h-44 flex flex-col items-center justify-center text-slate-600 gap-2 glass-card rounded-2xl border border-slate-200">
             <span className="text-3xl">📭</span>
-            <p className="text-xs text-slate-500">No active scientific insights available. Click Regenerate to compile fresh alerts.</p>
+            <p className="text-xs text-slate-600">No active scientific insights available. Click Regenerate to compile fresh alerts.</p>
           </div>
         )}
       </div>

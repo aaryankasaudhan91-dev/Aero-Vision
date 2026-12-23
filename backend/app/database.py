@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import httpx
 from loguru import logger
 from postgrest.exceptions import APIError
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 
 from app.config import get_settings
 from app.data_status import DataUnavailable, mark_unavailable
@@ -74,7 +74,9 @@ def _get_client() -> Client:
                 raise DataUnavailable("Supabase is not configured")
             _resolve_with_public_dns(host)
             try:
-                _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
+                # The default HTTP/2 connection breaks when several request threads share it
+                options = ClientOptions(httpx_client=httpx.Client(timeout=30, follow_redirects=True))
+                _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY, options)
             except Exception as e:
                 raise DataUnavailable(f"Supabase client could not start: {e}") from e
         return _client
@@ -131,19 +133,22 @@ class TableQuery:
 
     def _run_remote(self):
         global _down_until
-        attempts = 2 if self._is_read else 1  # Never repeat a write that may have succeeded
+        attempts = 3 if self._is_read else 1  # Never repeat a write that may have succeeded
         for attempt in range(1, attempts + 1):
             client = _get_client()
+            started = time.monotonic()
             try:
                 return self._replay(client.table(self.table_name), skip_generated=True).execute()
             except Exception as e:
                 if not _is_outage(e):
                     logger.error(f"Supabase rejected a query on {self.table_name}: {e}")
                     raise
-                if attempt == attempts:
+                slow = time.monotonic() - started > 2  # a timeout, not a passing hiccup
+                if attempt == attempts or (slow and attempt > 1):
                     _down_until = time.monotonic() + RETRY_AFTER_SECONDS
                     logger.warning(f"Supabase unreachable: {e}")
                     raise DataUnavailable("Supabase is unreachable") from e
+                time.sleep(0.2 * attempt)
 
     def execute(self):
         if self.table_name in LOCAL_FALLBACK_TABLES:

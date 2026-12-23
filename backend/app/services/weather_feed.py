@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 import requests
 from loguru import logger
 
+from app.data_status import DataUnavailable
 from app.database import supabase
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -31,6 +32,43 @@ _INDIA_LONGITUDES = {
 INDIA_POINTS = {(lat, lon) for lat, lons in _INDIA_LONGITUDES.items() for lon in lons}
 
 _lock = threading.Lock()
+
+# Wider, coarser grid for the live wind arrows, reaching past India's borders
+LIVE_STEP = 3
+LIVE_GRID = [(lat, lon) for lat in range(1, 41, LIVE_STEP) for lon in range(60, 103, LIVE_STEP)]
+LIVE_FOR = timedelta(hours=1)
+_live_lock = threading.Lock()
+_live: Dict = {}
+
+
+def live_wind() -> Dict:
+    """Wind right now at 10 m. Fetched at most once an hour."""
+    with _live_lock:
+        now = datetime.now(timezone.utc)
+        if _live and now - _live["fetched"] < LIVE_FOR:
+            return _live["body"]
+        try:
+            response = requests.get(FORECAST_URL, timeout=20, params={
+                "latitude": ",".join(str(lat) for lat, _ in LIVE_GRID),
+                "longitude": ",".join(str(lon) for _, lon in LIVE_GRID),
+                "current": "wind_speed_10m,wind_direction_10m",
+                "wind_speed_unit": "ms",
+                "timezone": "UTC",
+            })
+            response.raise_for_status()
+            locations = response.json()
+        except (requests.RequestException, ValueError) as e:
+            raise DataUnavailable(f"Live wind could not be read: {e}") from e
+
+        cells = []
+        for (lat, lon), location in zip(LIVE_GRID, locations):
+            current = location["current"]
+            u, v = _wind_parts([current["wind_speed_10m"]], [current["wind_direction_10m"]])
+            if u is not None:
+                cells.append({"lat": lat, "lon": lon, "u": u, "v": v})
+        body = {"observed_at": locations[0]["current"]["time"] + ":00Z", "step": LIVE_STEP, "cells": cells}
+        _live.update(fetched=now, body=body)
+        return body
 
 
 def _mean(values: List[Optional[float]], digits: int = 2) -> Optional[float]:

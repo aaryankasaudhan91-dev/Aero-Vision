@@ -36,7 +36,7 @@ const getVariableBadge = (id: string, val: number) => {
       if (val <= 70) return { label: 'Optimal Moisture', color: 'bg-teal-50 text-teal-700 border-teal-200' };
       return { label: 'High Saturation', color: 'bg-blue-50 text-blue-700 border-blue-200' };
     case 'pbl_height':
-      if (val < 800) return { label: 'Trapped / Shallow', color: 'bg-purple-50 text-purple-700 border-purple-200' };
+      if (val < 800) return { label: 'Trapped / Shallow', color: 'bg-sky-50 text-sky-700 border-sky-200' };
       if (val <= 1500) return { label: 'Normal Vertical Mix', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
       return { label: 'Deep Convective Mix', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
     default:
@@ -232,7 +232,7 @@ export const WeatherDashboard: React.FC = () => {
               <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent"></span>
             )}
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-slate-600 text-sm mt-1">
             Real 7-day forecast from Open-Meteo.com. Values are daily averages over India.
           </p>
         </div>
@@ -270,7 +270,7 @@ export const WeatherDashboard: React.FC = () => {
                     {v.icon}
                   </span>
                   <div>
-                    <span className="text-[10px] text-slate-500 block font-heading uppercase font-bold tracking-wider">
+                    <span className="text-[11px] text-slate-600 block font-heading uppercase font-bold tracking-wider">
                       Daily average
                     </span>
                     <span className="text-sm font-bold text-slate-900 mt-0.5 block font-heading">
@@ -279,12 +279,12 @@ export const WeatherDashboard: React.FC = () => {
                   </div>
                 </div>
                 {isSelected ? (
-                  <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-600 text-white shadow-2xs">
+                  <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-bold bg-sky-600 text-white shadow-2xs">
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
                     Active
                   </span>
                 ) : (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-500 group-hover:bg-slate-200 transition-colors">
+                  <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-600 group-hover:bg-slate-200 transition-colors">
                     Click to View
                   </span>
                 )}
@@ -296,7 +296,7 @@ export const WeatherDashboard: React.FC = () => {
                   <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
                     {displayVal}
                   </span>
-                  <span className="text-sm font-mono font-semibold text-slate-500 ml-1.5">
+                  <span className="text-sm font-mono font-semibold text-slate-600 ml-1.5">
                     {v.unit}
                   </span>
                 </div>
@@ -306,7 +306,7 @@ export const WeatherDashboard: React.FC = () => {
               </div>
 
               {/* Min/Max Nationwide Spread & Dispersion summary */}
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600 font-mono">
                 <span>Min: <strong className="text-slate-700">{varStat.min !== 0 ? (v.id === 'pbl_height' ? Math.round(varStat.min).toLocaleString() : varStat.min.toFixed(1)) : '—'}{v.unit}</strong></span>
                 <span className="text-slate-300">•</span>
                 <span>Max: <strong className="text-slate-700">{varStat.max !== 0 ? (v.id === 'pbl_height' ? Math.round(varStat.max).toLocaleString() : varStat.max.toFixed(1)) : '—'}{v.unit}</strong></span>
@@ -334,13 +334,13 @@ export const WeatherDashboard: React.FC = () => {
                 <span>🤖</span> {commentarySource.includes('Dual') ? 'Dual-AI' : commentarySource.includes('Gemini') ? 'Gemini AI' : commentarySource.includes('NVIDIA') ? 'NVIDIA NIM' : 'AI'} Forecast Analysis
               </h3>
               {commentarySource && (
-                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-teal-50 text-teal-700 border border-teal-200 font-mono">
+                <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-teal-50 text-teal-700 border border-teal-200 font-mono">
                   {commentarySource}
                 </span>
               )}
             </div>
             {loadingCommentary ? (
-              <div className="flex items-center gap-2 mt-3 text-slate-500 text-xs">
+              <div className="flex items-center gap-2 mt-3 text-slate-600 text-xs">
                 <span className="inline-block animate-spin rounded-full h-3.5 w-3.5 border-2 border-teal-600 border-t-transparent"></span>
                 Generating meteorological insights...
               </div>
@@ -355,7 +355,7 @@ export const WeatherDashboard: React.FC = () => {
 
       {/* Date Slider & Controls */}
       <div className="glass-card p-4 rounded-2xl flex flex-col md:flex-row items-center gap-4 border border-slate-200/90 shadow-xs">
-        <span className="text-xs font-heading font-bold text-slate-500 uppercase tracking-wider min-w-[110px]">
+        <span className="text-xs font-heading font-bold text-slate-600 uppercase tracking-wider min-w-[110px]">
           Forecast Day
         </span>
         <div className="flex-1 flex justify-between w-full overflow-x-auto gap-2 py-1">
@@ -374,7 +374,7 @@ export const WeatherDashboard: React.FC = () => {
                     : 'bg-slate-50/80 border-slate-200 text-slate-700 hover:bg-slate-100 hover:border-slate-300'
                 }`}
               >
-                <div className="text-[10px] uppercase opacity-85 font-mono">{labelDay}</div>
+                <div className="text-[11px] uppercase opacity-85 font-mono">{labelDay}</div>
                 <div className="text-xs font-bold mt-0.5">{labelDate}</div>
               </button>
             );
@@ -385,7 +385,7 @@ export const WeatherDashboard: React.FC = () => {
       {/* 3D Map Overlay & Trends */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* India 3D Map */}
-        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[420px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[640px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3 px-2">
             <h3 className="text-sm font-heading font-bold text-slate-900">
               Weather Forecast Map
@@ -409,19 +409,19 @@ export const WeatherDashboard: React.FC = () => {
           {/* Summary Cards */}
           <div className="grid grid-cols-3 gap-3">
             <div className="glass-card p-3.5 rounded-xl text-center border border-slate-200/90 shadow-2xs">
-              <span className="text-[9px] uppercase font-bold text-slate-500 block font-heading">Min</span>
+              <span className="text-[11px] uppercase font-bold text-slate-600 block font-heading">Min</span>
               <span className="text-base font-bold text-sky-700 mt-1 block font-mono">
                 {formatVariableValue(activeVar.id, stats.min)}{activeVar.unit}
               </span>
             </div>
             <div className="glass-card p-3.5 rounded-xl text-center border border-sky-200 bg-sky-50/40 shadow-2xs">
-              <span className="text-[9px] uppercase font-bold text-sky-700 block font-heading">Mean</span>
+              <span className="text-[11px] uppercase font-bold text-sky-700 block font-heading">Mean</span>
               <span className="text-base font-bold text-sky-900 mt-1 block font-mono">
                 {formatVariableValue(activeVar.id, stats.avg)}{activeVar.unit}
               </span>
             </div>
             <div className="glass-card p-3.5 rounded-xl text-center border border-slate-200/90 shadow-2xs">
-              <span className="text-[9px] uppercase font-bold text-slate-500 block font-heading">Max</span>
+              <span className="text-[11px] uppercase font-bold text-slate-600 block font-heading">Max</span>
               <span className="text-base font-bold text-amber-700 mt-1 block font-mono">
                 {formatVariableValue(activeVar.id, stats.max)}{activeVar.unit}
               </span>
@@ -435,39 +435,39 @@ export const WeatherDashboard: React.FC = () => {
                 <h3 className="text-xs font-heading font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                   📈 7-Day Forecast Trajectory
                 </h3>
-                <span className="text-[10px] font-mono text-slate-500">{activeVar.unit}</span>
+                <span className="text-[11px] font-mono text-slate-600">{activeVar.unit}</span>
               </div>
               <div className="h-[280px] w-full min-h-[280px] min-w-0">
                 {trendData.length > 0 ? (
                   <ResponsiveContainer width="100%" height={280} minWidth={100} minHeight={200}>
                     <LineChart data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="date" stroke="#94a3b8" fontSize={9} tickLine={false} />
-                      <YAxis stroke="#94a3b8" fontSize={9} tickLine={false} />
+                      <XAxis dataKey="date" stroke="#475569" fontSize={11} tickLine={false} />
+                      <YAxis stroke="#475569" fontSize={11} tickLine={false} />
                       <Tooltip
                         contentStyle={{
                           backgroundColor: '#ffffff',
                           borderColor: '#e2e8f0',
-                          borderRadius: '0.75rem',
+                          borderRadius: 0,
                           boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
                           fontSize: '11px',
                         }}
                       />
-                      <Legend wrapperStyle={{ fontSize: 10, paddingTop: 10 }} />
+                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
                       <Line type="monotone" dataKey="Delhi" stroke="#dc2626" strokeWidth={2} dot={{ r: 3, fill: '#dc2626' }} />
-                      <Line type="monotone" dataKey="Mumbai" stroke="#d97706" strokeWidth={2} dot={{ r: 3, fill: '#d97706' }} />
-                      <Line type="monotone" dataKey="Bengaluru" stroke="#0284c7" strokeWidth={2} dot={{ r: 3, fill: '#0284c7' }} />
+                      <Line type="monotone" dataKey="Mumbai" stroke="#b45309" strokeWidth={2} dot={{ r: 3, fill: '#b45309' }} />
+                      <Line type="monotone" dataKey="Bengaluru" stroke="#1860a8" strokeWidth={2} dot={{ r: 3, fill: '#1860a8' }} />
                     </LineChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-3 border border-dashed border-slate-200 rounded-xl">
+                  <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-3 border border-dashed border-slate-200 rounded-xl">
                     <span className="text-xl mb-1">📈</span>
                     <span className="text-xs font-medium text-slate-600">Loading Forecast Curves...</span>
                   </div>
                 )}
               </div>
             </div>
-            <span className="text-[10px] text-slate-400 text-center block pt-2 border-t border-slate-100">
+            <span className="text-[11px] text-slate-600 text-center block pt-2 border-t border-slate-100">
               Comparing regional forecast trajectories at Delhi, Mumbai & Bengaluru coordinates.
             </span>
           </div>

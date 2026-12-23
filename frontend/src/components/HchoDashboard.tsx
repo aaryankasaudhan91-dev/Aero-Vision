@@ -58,6 +58,23 @@ export const HchoDashboard: React.FC = () => {
   });
   const [hotspots, setHotspots] = useState<any[]>([]);
   const [trends, setTrends] = useState<any[]>([]);
+  const [readings, setReadings] = useState<{ latitude: number; longitude: number; value: number }[]>([]);
+
+  // Every satellite reading for the day colours the map; the hotspots are its markers
+  useEffect(() => {
+    let active = true;
+    hchoApi.getReadings({ date: selectedDate })
+      .then((res) => {
+        if (!active) return;
+        setReadings((res.data || []).map((r: any) => ({
+          latitude: r.latitude,
+          longitude: r.longitude,
+          value: r.column_value * 1e5,
+        })));
+      })
+      .catch(() => active && setReadings([]));
+    return () => { active = false; };
+  }, [selectedDate]);
 
   const mapPoints = useMemo(() => {
     return hotspots
@@ -245,7 +262,7 @@ export const HchoDashboard: React.FC = () => {
               <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent" />
             )}
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-slate-600 text-sm mt-1">
             Copernicus Sentinel-5P Near Real-Time (NRTI) vertical column densities and machine learning spatial clusters.
           </p>
         </div>
@@ -272,12 +289,12 @@ export const HchoDashboard: React.FC = () => {
             </button>
 
             {isRealTime && (
-              <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-slate-500 border-l border-slate-200 pl-3">
-                <span>Sync in: <strong className="text-rose-600 font-bold">{countdown}s</strong></span>
+              <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-slate-600 border-l border-slate-200 pl-3">
+                <span>Sync in: <strong className="text-rose-700 font-bold">{countdown}s</strong></span>
                 <select
                   value={pollIntervalSec}
                   onChange={(e) => setPollIntervalSec(Number(e.target.value))}
-                  className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 text-[10px] font-semibold text-slate-700 outline-none hover:border-slate-300 cursor-pointer"
+                  className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-slate-700 outline-none hover:border-slate-300 cursor-pointer"
                   title="Select live polling cadence"
                 >
                   <option value={5}>5s (Fast)</option>
@@ -307,13 +324,13 @@ export const HchoDashboard: React.FC = () => {
               {satelliteInfo.orbit_mode}
             </span>
             <span className="hidden sm:inline text-slate-300">•</span>
-            <span className="text-slate-500 font-medium">
+            <span className="text-slate-600 font-medium">
               Obs Date: <strong className="text-slate-800 font-mono">{satelliteInfo.observation_date}</strong>
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-500">
+        <div className="flex items-center gap-3 font-mono text-[11px] text-slate-600">
           <span>Last Telemetry Sync: <strong className="text-slate-700">{lastSyncTime}</strong></span>
           {!isRealTime && (
             <button
@@ -342,9 +359,9 @@ export const HchoDashboard: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 perspective-1000">
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-sky-500/5 rounded-full blur-2xl pointer-events-none" />
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading flex items-center justify-between">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading flex items-center justify-between">
             <span>Mean HCHO Column Density</span>
-            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-sky-100 text-sky-800">
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-sky-100 text-sky-800">
               OBSERVED {satelliteInfo.observation_date}
             </span>
           </span>
@@ -352,9 +369,9 @@ export const HchoDashboard: React.FC = () => {
             <span className="text-4xl font-extrabold text-slate-900 font-heading tracking-tight">
               {formatValue(metrics.avg_hcho === null ? null : metrics.avg_hcho * 1e5, 2)}
             </span>
-            <span className="text-xs font-mono text-slate-500 font-semibold">× 10⁻⁵ mol/m²</span>
+            <span className="text-xs font-mono text-slate-600 font-semibold">× 10⁻⁵ mol/m²</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-sky-500"></span>
             Subcontinental tropospheric vertical column density
           </p>
@@ -362,9 +379,9 @@ export const HchoDashboard: React.FC = () => {
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500/5 rounded-full blur-2xl pointer-events-none" />
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading flex items-center justify-between">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading flex items-center justify-between">
             <span>Identified Hotspot Clusters</span>
-            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800">
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800">
               {getMethodLabel(selectedMethod).split(' ')[0]}
             </span>
           </span>
@@ -376,7 +393,7 @@ export const HchoDashboard: React.FC = () => {
               Active Nodes
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-rose-500"></span>
             Spatial clusters exceeding statistical anomaly threshold
           </p>
@@ -384,14 +401,14 @@ export const HchoDashboard: React.FC = () => {
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-2xl pointer-events-none" />
-          <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-amber-700 font-heading">
             Primary Emission Epicenter
           </span>
           <div className="mt-3">
             <span className="text-2xl font-extrabold text-amber-700 font-heading truncate block">
               {metrics.highest_region}
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Maximum regional VOC precursor density</span>
+            <span className="text-xs text-slate-600 block mt-1">Maximum regional VOC precursor density</span>
           </div>
         </div>
       </div>
@@ -399,7 +416,7 @@ export const HchoDashboard: React.FC = () => {
       {/* ── Map & Temporal Trend Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Spatial 3D / 2D WebGL Map */}
-        <div className="lg:col-span-2 glass-card p-4 rounded-2xl h-[580px] flex flex-col border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-2 glass-card p-4 rounded-2xl h-[640px] sm:h-[580px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
             <div className="flex flex-wrap gap-2.5 items-center">
               <h3 className="text-sm font-heading font-bold text-slate-900 flex items-center gap-2">
@@ -423,12 +440,13 @@ export const HchoDashboard: React.FC = () => {
                 <option value="percentile">95th Percentile Extreme</option>
               </select>
             </div>
-            <span className="text-xs font-mono text-slate-500">{getMethodLabel(selectedMethod)}</span>
+            <span className="text-xs font-mono text-slate-600">{getMethodLabel(selectedMethod)}</span>
           </div>
 
           <div className="flex-1 rounded-xl overflow-hidden relative border border-slate-100">
             <IndiaMap
               points={mapPoints}
+              surfacePoints={readings}
               dataType="hcho"
               variableName="HCHO Density"
               unit="× 10⁻⁵ mol/m²"
@@ -444,9 +462,9 @@ export const HchoDashboard: React.FC = () => {
                 <h3 className="text-xs font-heading font-bold text-slate-800 uppercase tracking-wider">
                   HCHO Temporal Trend
                 </h3>
-                <span className="text-[10px] text-slate-400">7-Day Continuous Satellite Trajectory</span>
+                <span className="text-[11px] text-slate-600">7-Day Continuous Satellite Trajectory</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
                 Daily Mean
               </span>
             </div>
@@ -456,10 +474,10 @@ export const HchoDashboard: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={200}>
                   <LineChart data={trends} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={10} tickLine={false} />
+                    <XAxis dataKey="date" stroke="#475569" fontSize={11} tickLine={false} />
                     <YAxis
-                      stroke="#94a3b8"
-                      fontSize={10}
+                      stroke="#475569"
+                      fontSize={11}
                       tickLine={false}
                       tickFormatter={(v) => (v * 1e5).toFixed(1)}
                     />
@@ -467,7 +485,7 @@ export const HchoDashboard: React.FC = () => {
                       contentStyle={{
                         backgroundColor: '#ffffff',
                         borderColor: '#e2e8f0',
-                        borderRadius: '0.75rem',
+                        borderRadius: 0,
                         boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
                         fontSize: '11px',
                       }}
@@ -477,18 +495,18 @@ export const HchoDashboard: React.FC = () => {
                     <Line
                       type="monotone"
                       dataKey="mean_hcho"
-                      stroke="#d97706"
+                      stroke="#b45309"
                       strokeWidth={2.5}
-                      dot={{ r: 4, fill: '#d97706' }}
+                      dot={{ r: 4, fill: '#b45309' }}
                       activeDot={{ r: 6 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-6 border border-dashed border-slate-200 rounded-xl">
+                <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-6 border border-dashed border-slate-200 rounded-xl">
                   <span className="text-2xl mb-2">📊</span>
                   <span className="text-xs font-medium text-slate-600">No HCHO Trend Data Available</span>
-                  <p className="text-[10px] text-slate-400 mt-1 max-w-xs">
+                  <p className="text-[11px] text-slate-600 mt-1 max-w-xs">
                     Ingesting continuous trajectory passes from Sentinel-5P...
                   </p>
                 </div>
@@ -504,9 +522,9 @@ export const HchoDashboard: React.FC = () => {
         <div className="glass-card p-5 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col h-[340px]">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
             <h3 className="text-xs font-heading font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider">
-              <span className="text-rose-600">📡</span> Live Telemetry Feed
+              <span className="text-rose-700">📡</span> Live Telemetry Feed
             </h3>
-            <span className="text-[10px] font-mono text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            <span className="text-[11px] font-mono text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
               RECEIVING 100%
             </span>
           </div>
@@ -518,10 +536,10 @@ export const HchoDashboard: React.FC = () => {
                   key={evt.id || idx}
                   className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/70 hover:bg-white hover:border-slate-200 transition-all flex flex-col gap-1 shadow-2xs"
                 >
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-slate-400 font-semibold">{evt.time}</span>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 font-semibold">{evt.time}</span>
                     <span
-                      className={`px-1.5 py-0.2 rounded font-bold text-[9px] ${
+                      className={`px-1.5 py-0.2 rounded font-bold text-[11px] ${
                         evt.severity === 'CRITICAL'
                           ? 'bg-rose-100 text-rose-700'
                           : 'bg-amber-100 text-amber-800'
@@ -533,7 +551,7 @@ export const HchoDashboard: React.FC = () => {
                   <div className="font-sans font-bold text-slate-800 text-xs truncate">
                     {evt.region}
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
                     <span>{evt.state || 'National Grid'}</span>
                     <span className="font-bold text-slate-700">
                       {evt.value} × 10⁻⁵ mol/m²
@@ -542,7 +560,7 @@ export const HchoDashboard: React.FC = () => {
                 </div>
               ))
             ) : (
-              <div className="flex flex-col items-center justify-center h-full text-slate-400 text-xs">
+              <div className="flex flex-col items-center justify-center h-full text-slate-600 text-xs">
                 <span>🛰️ Listening for live Sentinel-5P overpasses...</span>
               </div>
             )}
@@ -555,7 +573,7 @@ export const HchoDashboard: React.FC = () => {
             <h3 className="text-xs font-heading font-bold text-slate-900 flex items-center gap-2 uppercase tracking-wider">
               <span>🏛️</span> Active Hotspot Clusters Ranking
             </h3>
-            <span className="text-[10px] font-mono text-slate-500">
+            <span className="text-[11px] font-mono text-slate-600">
               {hotspots.length} Verified Spatial Clusters
             </span>
           </div>
@@ -563,7 +581,7 @@ export const HchoDashboard: React.FC = () => {
           <div className="flex-1 overflow-x-auto overflow-y-auto custom-scrollbar">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-slate-200/80 text-[10px] font-bold text-slate-400 uppercase tracking-wider font-heading">
+                <tr className="border-b border-slate-200/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider font-heading">
                   <th className="py-2 px-3">Rank</th>
                   <th className="py-2 px-3">Region & State</th>
                   <th className="py-2 px-3">Method</th>
@@ -581,25 +599,25 @@ export const HchoDashboard: React.FC = () => {
 
                   return (
                     <tr key={hot.id || idx} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2 px-3 font-mono font-bold text-slate-400">#{idx + 1}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-slate-600">#{idx + 1}</td>
                       <td className="py-2 px-3">
                         <div className="font-bold text-slate-800">{hot.region_name || 'Industrial Corridor'}</div>
-                        <div className="text-[10px] text-slate-400">{hot.state || 'India'}</div>
+                        <div className="text-[11px] text-slate-600">{hot.state || 'India'}</div>
                       </td>
                       <td className="py-2 px-3">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700">
+                        <span className="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-100 text-slate-700">
                           {(hot.detection_method || selectedMethod).toUpperCase()}
                         </span>
                       </td>
                       <td className="py-2 px-3 font-mono font-bold text-slate-800">
-                        {meanVal} <span className="text-[10px] font-normal text-slate-400">× 10⁻⁵</span>
+                        {meanVal} <span className="text-[11px] font-normal text-slate-600">× 10⁻⁵</span>
                       </td>
-                      <td className="py-2 px-3 font-mono font-bold text-rose-600">
-                        {peakVal} <span className="text-[10px] font-normal text-slate-400">× 10⁻⁵</span>
+                      <td className="py-2 px-3 font-mono font-bold text-rose-700">
+                        {peakVal} <span className="text-[11px] font-normal text-slate-600">× 10⁻⁵</span>
                       </td>
                       <td className="py-2 px-3 font-mono text-slate-600">{areaVal}</td>
                       <td className="py-2 px-3">
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
                           Elevated
                         </span>

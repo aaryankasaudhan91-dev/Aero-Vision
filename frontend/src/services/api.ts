@@ -134,6 +134,7 @@ export const aqiApi = {
 
 // ── HCHO API ──
 export const hchoApi = {
+  getReadings: (params?: { date?: string }) => apiClient.get('/hcho/readings', { params }),
   getOverview: (params?: { date?: string; state?: string; season?: string }) =>
     apiClient.get('/hcho/', { params }),
   getConcentrations: (params?: { start_date?: string; end_date?: string; state?: string }) =>
@@ -174,6 +175,7 @@ export const transportApi = {
     apiClient.get('/transport/', { params }),
   getWindVectors: (params?: { date?: string; level?: string; bounds?: string }) =>
     apiClient.get('/transport/wind-vectors', { params }),
+  getLiveWind: () => apiClient.get('/transport/wind-live'),
   getPathways: (params: { start_date: string; end_date: string; source_region?: string }) =>
     apiClient.get('/transport/pathways', { params }),
   getSourceAttribution: (params: { receptor_lat: number; receptor_lon: number; date: string; hours_back?: number }) =>

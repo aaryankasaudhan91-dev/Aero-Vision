@@ -75,7 +75,7 @@ export const CookieConsent: React.FC = () => {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               onClick={handleAcceptAll}
-              className="flex-1 min-h-[40px] py-2 px-3.5 bg-purple-600 hover:bg-purple-700 !text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center"
+              className="flex-1 min-h-[40px] py-2 px-3.5 bg-sky-600 hover:bg-sky-700 !text-white rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center justify-center"
             >
               Accept All
             </button>
@@ -87,7 +87,7 @@ export const CookieConsent: React.FC = () => {
             </button>
             <button
               onClick={() => setShowModal(true)}
-              className="min-h-[40px] py-2 px-2.5 text-purple-600 hover:text-purple-800 text-xs font-semibold underline underline-offset-4 transition-colors cursor-pointer flex items-center justify-center"
+              className="min-h-[40px] py-2 px-2.5 text-sky-600 hover:text-sky-800 text-xs font-semibold underline underline-offset-4 transition-colors cursor-pointer flex items-center justify-center"
             >
               Customize
             </button>
@@ -113,7 +113,7 @@ export const CookieConsent: React.FC = () => {
               </div>
               <button
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-700 w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 cursor-pointer text-lg"
+                className="text-slate-600 hover:text-slate-700 w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 cursor-pointer text-lg"
                 aria-label="Close modal"
               >
                 <span className="leading-none">✕</span>
@@ -130,11 +130,11 @@ export const CookieConsent: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-slate-900">Essential &amp; Security Cookies</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
                       Always Required
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-600 mt-1">
                     Enables spatial caching, API latency telemetry, and DDoS mitigation.
                   </p>
                 </div>
@@ -151,11 +151,11 @@ export const CookieConsent: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-slate-900">Anonymous Analytics</span>
-                    <span className="text-[10px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[11px] bg-sky-100 text-sky-800 px-2 py-0.5 rounded-full font-bold">
                       Optional
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-600 mt-1">
                     Helps researchers measure platform usage, report generation, and regional queries without collecting PII.
                   </p>
                 </div>
@@ -173,11 +173,11 @@ export const CookieConsent: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-slate-900">Functional Preferences</span>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">
+                    <span className="text-[11px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full font-bold">
                       Optional
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-600 mt-1">
                     Remembers your selected states, map zoom levels, and auto-refresh intervals.
                   </p>
                 </div>
@@ -200,7 +200,7 @@ export const CookieConsent: React.FC = () => {
               </button>
               <button
                 onClick={handleSaveCustom}
-                className="min-h-[40px] py-2 px-4 bg-purple-600 hover:bg-purple-700 !text-white text-xs font-bold rounded-xl shadow-sm transition-colors cursor-pointer flex items-center justify-center"
+                className="min-h-[40px] py-2 px-4 bg-sky-600 hover:bg-sky-700 !text-white text-xs font-bold rounded-xl shadow-sm transition-colors cursor-pointer flex items-center justify-center"
               >
                 Save Preferences
               </button>

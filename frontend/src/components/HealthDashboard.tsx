@@ -41,8 +41,8 @@ export const HealthDashboard: React.FC = () => {
   const [trends, setTrends] = useState<any[]>([]);
 
   const getHealthRiskClass = (score: number) => {
-    if (score >= 80) return 'text-rose-600 font-bold';
-    if (score >= 60) return 'text-orange-600 font-bold';
+    if (score >= 80) return 'text-rose-700 font-bold';
+    if (score >= 60) return 'text-orange-700 font-bold';
     if (score >= 40) return 'text-amber-700 font-semibold';
     return 'text-teal-700 font-semibold';
   };
@@ -50,8 +50,8 @@ export const HealthDashboard: React.FC = () => {
   const getHealthRiskColor = (score: number) => {
     if (score >= 80) return '#e11d48'; // Rose
     if (score >= 60) return '#ea580c'; // Orange
-    if (score >= 40) return '#d97706'; // Amber
-    return '#0d9488'; // Clean Teal
+    if (score >= 40) return '#b45309'; // Amber
+    return '#237f88'; // Clean Teal
   };
 
   const fetchData = async () => {
@@ -252,7 +252,7 @@ export const HealthDashboard: React.FC = () => {
               <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent"></span>
             )}
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-slate-600 text-sm mt-1">
             Dynamic public health exposure risk assessment combining ground telemetry, NASA active fires, and TROPOMI column densities.
           </p>
         </div>
@@ -273,11 +273,11 @@ export const HealthDashboard: React.FC = () => {
       {(summaryMetrics.maxRisk ?? 0) >= 70 && (
         <section className="glass-card bg-rose-50/70 border-rose-200 rounded-2xl p-5 flex items-center gap-5 shadow-xs relative overflow-hidden">
           <div className="w-12 h-12 rounded-xl bg-rose-100 flex items-center justify-center shrink-0 border border-rose-200">
-            <span className="text-rose-600 text-2xl animate-pulse">⚠️</span>
+            <span className="text-rose-700 text-2xl animate-pulse">⚠️</span>
           </div>
           <div className="relative z-10 flex-1">
             <div className="flex items-center gap-2 mb-1">
-              <span className="bg-rose-600 text-white font-bold text-[10px] px-2 py-0.5 rounded tracking-wider uppercase font-mono">
+              <span className="bg-rose-600 text-white font-bold text-[11px] px-2 py-0.5 rounded tracking-wider uppercase font-mono">
                 High Exposure Alert
               </span>
               <h3 className="text-base font-heading font-bold text-rose-900 leading-tight">
@@ -299,7 +299,7 @@ export const HealthDashboard: React.FC = () => {
       {/* Metrics Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 perspective-1000">
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading">
             Average Risk Score
           </span>
           <div className="flex items-baseline gap-2 mt-3">
@@ -310,42 +310,42 @@ export const HealthDashboard: React.FC = () => {
               {summaryMetrics.category}
             </span>
           </div>
-          <span className="text-xs text-slate-500 block mt-1">Multi-pollutant weighted index</span>
+          <span className="text-xs text-slate-600 block mt-1">Multi-pollutant weighted index</span>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-rose-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-rose-700 font-heading">
             Maximum Exposure
           </span>
           <div className="mt-3">
-            <span className="text-4xl font-extrabold text-rose-600 font-heading tracking-tight">
+            <span className="text-4xl font-extrabold text-rose-700 font-heading tracking-tight">
               {formatValue(summaryMetrics.maxRisk)}
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Highest Localized Score</span>
+            <span className="text-xs text-slate-600 block mt-1">Highest Localized Score</span>
           </div>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-amber-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-amber-700 font-heading">
             Population Under Alert
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-amber-700 font-heading tracking-tight">
               —
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Data unavailable: no population source</span>
+            <span className="text-xs text-slate-600 block mt-1">Data unavailable: no population source</span>
           </div>
         </div>
 
         <div className="glass-card card-3d p-6 rounded-2xl border border-slate-200/90 shadow-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-700 font-heading">
+          <span className="text-[11px] uppercase font-bold tracking-wider text-sky-700 font-heading">
             Critical Stations
           </span>
           <div className="mt-3">
             <span className="text-4xl font-extrabold text-sky-700 font-heading tracking-tight">
               {formatValue(summaryMetrics.alertsCount)}
             </span>
-            <span className="text-xs text-slate-500 block mt-1">Nodes Above Exposure Threshold</span>
+            <span className="text-xs text-slate-600 block mt-1">Nodes Above Exposure Threshold</span>
           </div>
         </div>
       </div>
@@ -358,7 +358,7 @@ export const HealthDashboard: React.FC = () => {
             <div>
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-sm font-heading font-bold text-slate-900">Critical Exposure Zones</h3>
-                <span className="text-[10px] font-mono text-slate-500">Realtime Score</span>
+                <span className="text-[11px] font-mono text-slate-600">Realtime Score</span>
               </div>
               <div className="space-y-3.5">
                 {criticalCities.length > 0 ? (
@@ -367,11 +367,11 @@ export const HealthDashboard: React.FC = () => {
                       <div className="flex justify-between items-end">
                         <div>
                           <h4 className="text-xs font-bold text-slate-900">{city.name}</h4>
-                          <span className="text-[9px] text-slate-500 uppercase tracking-wider">{city.tag}</span>
+                          <span className="text-[11px] text-slate-600 uppercase tracking-wider">{city.tag}</span>
                         </div>
                         <div className="text-right">
                           <span className={`text-xs font-bold ${getHealthRiskClass(city.score)}`}>{city.score}</span>
-                          <span className="text-[10px] text-slate-400">/100</span>
+                          <span className="text-[11px] text-slate-600">/100</span>
                         </div>
                       </div>
                       <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -386,7 +386,7 @@ export const HealthDashboard: React.FC = () => {
                     </div>
                   ))
                 ) : (
-                  <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+                  <div className="flex flex-col items-center justify-center py-10 text-slate-600">
                     <span>📡</span>
                     <span className="text-xs mt-1">No stations matching critical parameters</span>
                   </div>
@@ -416,7 +416,7 @@ export const HealthDashboard: React.FC = () => {
                     <p className="text-xs font-bold text-slate-900 font-mono">{formatValue(summaryMetrics.avgRisk)}%</p>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2 text-center font-heading">Respiratory Stress</p>
+                <p className="text-[11px] text-slate-600 mt-2 text-center font-heading">Respiratory Stress</p>
               </div>
 
               <div className="flex flex-col items-center">
@@ -441,24 +441,24 @@ export const HealthDashboard: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2 text-center font-heading">Satellite Anomaly</p>
+                <p className="text-[11px] text-slate-600 mt-2 text-center font-heading">Satellite Anomaly</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Spatial Map Component */}
-        <div className="lg:col-span-7 glass-card p-4 rounded-2xl h-[520px] flex flex-col justify-between border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-7 glass-card p-4 rounded-2xl h-[640px] sm:h-[520px] flex flex-col justify-between border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3">
             <h3 className="text-sm font-heading font-bold text-slate-900">Spatial Health Risk Distribution</h3>
-            <span className="text-xs font-mono text-slate-500">Indian Subcontinent Grid</span>
+            <span className="text-xs font-mono text-slate-600">Indian Subcontinent Grid</span>
           </div>
           <div className="flex-1 rounded-xl overflow-hidden relative border border-slate-100">
             <IndiaMap
               points={computedPoints}
-              dataType="pollutant"
+              dataType="risk"
               variableName="Health Risk Index"
-              unit="Score"
+              unit=""
             />
           </div>
         </div>
@@ -469,7 +469,7 @@ export const HealthDashboard: React.FC = () => {
         <h3 className="text-xs font-heading font-bold text-slate-700 uppercase tracking-wider">Targeted Health Advisories</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="glass-card rounded-2xl p-4 border-l-4 border-l-rose-500 border-slate-200/90 shadow-xs">
-            <div className="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center mb-2.5 text-rose-600 font-bold border border-rose-100">
+            <div className="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center mb-2.5 text-rose-700 font-bold border border-rose-100">
               🫁
             </div>
             <h4 className="text-xs font-heading font-bold text-slate-900 mb-1">Asthma / COPD Group</h4>
@@ -479,7 +479,7 @@ export const HealthDashboard: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-2xl p-4 border-l-4 border-l-amber-500 border-slate-200/90 shadow-xs">
-            <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center mb-2.5 text-amber-600 font-bold border border-amber-100">
+            <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center mb-2.5 text-amber-700 font-bold border border-amber-100">
               👶
             </div>
             <h4 className="text-xs font-heading font-bold text-slate-900 mb-1">Pediatric Care</h4>
@@ -489,7 +489,7 @@ export const HealthDashboard: React.FC = () => {
           </div>
 
           <div className="glass-card rounded-2xl p-4 border-l-4 border-l-sky-500 border-slate-200/90 shadow-xs">
-            <div className="w-8 h-8 rounded-lg bg-sky-50 flex items-center justify-center mb-2.5 text-sky-600 font-bold border border-sky-100">
+            <div className="w-8 h-8 rounded-lg bg-sky-50 flex items-center justify-center mb-2.5 text-sky-700 font-bold border border-sky-100">
               👵
             </div>
             <h4 className="text-xs font-heading font-bold text-slate-900 mb-1">Senior Citizens</h4>
@@ -507,9 +507,9 @@ export const HealthDashboard: React.FC = () => {
             <h3 className="text-xs font-heading font-bold text-slate-900 uppercase tracking-wider">
               Population Exposure Trajectory
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">30-Day Cumulative Health Risk Profile</p>
+            <p className="text-xs text-slate-600 mt-0.5">30-Day Cumulative Health Risk Profile</p>
           </div>
-          <div className="text-xs text-slate-500 font-mono">
+          <div className="text-xs text-slate-600 font-mono">
             Ground CPCB CAAQMS Ingestion
           </div>
         </div>
@@ -519,18 +519,18 @@ export const HealthDashboard: React.FC = () => {
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="riskLightGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#0284c7" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#1860a8" stopOpacity={0.25} />
+                    <stop offset="95%" stopColor="#1860a8" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={9} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={9} domain={[0, 100]} tickLine={false} />
+                <XAxis dataKey="date" stroke="#475569" fontSize={11} tickLine={false} />
+                <YAxis stroke="#475569" fontSize={11} domain={[0, 100]} tickLine={false} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#ffffff',
                     borderColor: '#e2e8f0',
-                    borderRadius: '0.75rem',
+                    borderRadius: 0,
                     boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
                     fontSize: '11px',
                   }}
@@ -540,7 +540,7 @@ export const HealthDashboard: React.FC = () => {
                   type="monotone"
                   dataKey="risk"
                   name="Health Exposure Score"
-                  stroke="#0284c7"
+                  stroke="#1860a8"
                   strokeWidth={2.5}
                   fillOpacity={1}
                   fill="url(#riskLightGrad)"
@@ -548,9 +548,9 @@ export const HealthDashboard: React.FC = () => {
               </AreaChart>
             </ResponsiveContainer>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-3 border border-dashed border-slate-200 rounded-xl">
+            <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-3 border border-dashed border-slate-200 rounded-xl">
               <span>📈</span>
-              <span className="text-xs font-medium text-slate-500 mt-1">
+              <span className="text-xs font-medium text-slate-600 mt-1">
                 No historical trend data matches the current filters
               </span>
             </div>

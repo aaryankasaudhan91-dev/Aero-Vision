@@ -1,7 +1,7 @@
 """Pydantic schemas for API request/response models."""
 
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from datetime import date, datetime
 from enum import Enum
 
@@ -204,13 +204,12 @@ class AIInsight(BaseModel):
 
 # ── Report Schemas ──
 class ReportRequest(BaseModel):
-    report_type: str = "research_paper"
-    title: str = "Surface AQI & HCHO Hotspot Analysis"
-    date_range: Optional[DateRange] = None
-    include_sections: List[str] = Field(
-        default=["abstract", "introduction", "methodology",
-                 "datasets", "results", "discussion",
-                 "conclusion", "references"]
+    report_type: Literal["research_paper", "technical_report", "presentation"] = "research_paper"
+    title: str = Field(default="Surface AQI & HCHO Hotspot Analysis", min_length=5, max_length=150)
+    include_sections: List[Literal["abstract", "introduction", "methodology", "datasets", "results",
+                                   "discussion", "conclusion", "references"]] = Field(
+        default=["abstract", "introduction", "methodology", "datasets", "results", "discussion", "conclusion", "references"],
+        min_length=1, max_length=8,
     )
 
 

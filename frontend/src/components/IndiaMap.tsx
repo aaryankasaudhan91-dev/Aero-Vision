@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import IndiaMap2D from './IndiaMap2D';
+import type { MapDataType } from '../lib/mapColors';
 
 const IndiaMap3D = lazy(() => import('./IndiaMap3D'));
 
@@ -17,7 +18,8 @@ interface MapPoint {
 
 interface IndiaMapProps {
   points: MapPoint[];
-  dataType?: 'aqi' | 'hcho' | 'fire' | 'pollutant' | 'weather';
+  surfacePoints?: { latitude: number; longitude: number; value: number }[];
+  dataType?: MapDataType;
   pollutantName?: string;
   variableName?: string;
   unit?: string;
@@ -25,6 +27,7 @@ interface IndiaMapProps {
 
 export const IndiaMap: React.FC<IndiaMapProps> = ({
   points,
+  surfacePoints,
   dataType,
   pollutantName,
   variableName,
@@ -120,7 +123,7 @@ export const IndiaMap: React.FC<IndiaMapProps> = ({
           <div className="text-center p-4">
             <span className="text-3xl animate-bounce inline-block mb-1">🛰️</span>
             <p className="text-xs font-semibold text-white">Full Screen Active</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Map is occupying full display edge-to-edge</p>
+            <p className="text-[11px] text-slate-200 mt-0.5">Map is occupying full display edge-to-edge</p>
             <button
               onClick={toggleEnlarge}
               className="mt-3 text-xs px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold transition-all shadow-md"
@@ -189,7 +192,7 @@ export const IndiaMap: React.FC<IndiaMapProps> = ({
               <div>
                 <h2 className="text-sm font-heading font-bold text-white tracking-tight flex items-center gap-2">
                   {resolvedVariableName} Subcontinental Telemetry
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     LIVE
                   </span>
                 </h2>
@@ -211,14 +214,17 @@ export const IndiaMap: React.FC<IndiaMapProps> = ({
                 >
                   <IndiaMap3D
                     points={points}
+                    surfacePoints={surfacePoints}
                     dataType={dataType}
                     variableName={resolvedVariableName}
                     unit={resolvedUnit}
+                    hideTitle
                   />
                 </Suspense>
               ) : (
                 <IndiaMap2D
                   points={points}
+                  surfacePoints={surfacePoints}
                   dataType={dataType}
                   variableName={resolvedVariableName}
                   unit={resolvedUnit}
@@ -291,6 +297,7 @@ export const IndiaMap: React.FC<IndiaMapProps> = ({
           >
             <IndiaMap3D
               points={points}
+              surfacePoints={surfacePoints}
               dataType={dataType}
               variableName={resolvedVariableName}
               unit={resolvedUnit}
@@ -299,6 +306,7 @@ export const IndiaMap: React.FC<IndiaMapProps> = ({
         ) : (
           <IndiaMap2D
             points={points}
+            surfacePoints={surfacePoints}
             dataType={dataType}
             variableName={resolvedVariableName}
             unit={resolvedUnit}

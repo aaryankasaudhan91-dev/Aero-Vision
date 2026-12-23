@@ -1,508 +1,174 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
-import { isPointInIndia } from '../utils/indiaMask';
 import { transportApi } from '../services/api';
 
-export interface WindPoint {
-  latitude?: number;
-  longitude?: number;
-  lat?: number;
-  lon?: number;
-  wind_direction?: number;
-  wind_speed?: number;
-  direction?: number;
-  speed?: number;
-  u?: number;
-  v?: number;
-}
-
-interface WindStreamlinesOverlayProps {
-  points?: WindPoint[];
-  visible?: boolean;
-}
-
-interface Particle {
-  lat: number;
-  lon: number;
-  age: number;
-  maxAge: number;
-  speed: number;
-  trail: Array<{ x: number; y: number }>;
-}
-
-interface VectorPoint {
+interface WindCell {
   lat: number;
   lon: number;
   u: number;
   v: number;
-  speed: number;
-  direction: number;
 }
 
-// Module-level cache to share wind vector telemetry across components, mounts, and page transitions
-let cachedWindVectors: VectorPoint[] | null = null;
-let inflightWindPromise: Promise<VectorPoint[]> | null = null;
-let lastWindFetchTime = 0;
-const WIND_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+interface LiveWind {
+  observed_at: string;
+  step: number;
+  cells: WindCell[];
+}
 
-export const WindStreamlinesOverlay: React.FC<WindStreamlinesOverlayProps> = ({
-  points = [],
-  visible = true,
-}) => {
+const REFRESH_MS = 10 * 60 * 1000;
+const AREA_PER_GUST = 6500;
+const TRAIL = 13;
+
+interface Gust {
+  trail: { x: number; y: number }[];
+  age: number;
+  life: number;
+}
+
+/** Wind between grid points, or null outside the measured area. */
+function windAt(field: Map<string, WindCell>, step: number, origin: WindCell, lat: number, lon: number) {
+  const row = (lat - origin.lat) / step;
+  const col = (lon - origin.lon) / step;
+  const r = Math.floor(row);
+  const c = Math.floor(col);
+  let u = 0;
+  let v = 0;
+  for (const [dr, dc] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+    const cell = field.get(`${r + dr}_${c + dc}`);
+    if (!cell) return null;
+    const weight = (dr ? row - r : 1 - row + r) * (dc ? col - c : 1 - col + c);
+    u += cell.u * weight;
+    v += cell.v * weight;
+  }
+  return { u, v };
+}
+
+/** Small gusts blowing the way the wind blows now, inside and outside India. */
+export default function WindStreamlinesOverlay({ visible }: { visible: boolean }) {
   const map = useMap();
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const animFrameRef = useRef<number | null>(null);
-  const [liveVectors, setLiveVectors] = useState<VectorPoint[]>(cachedWindVectors || []);
-  const hasFetchedRef = useRef(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [wind, setWind] = useState<LiveWind | 'loading' | null>('loading');
 
-  // Check if caller already provided valid wind vectors embedded in props
-  const propVectors = React.useMemo(() => {
-    if (!points || points.length === 0) return [];
-    return points
-      .filter(p => (p.latitude ?? p.lat) && (p.longitude ?? p.lon))
-      .filter(p => (p.wind_speed ?? p.speed) != null && (p.wind_direction ?? p.direction) != null)
-      .map((item: any) => {
-        const lat = item.lat ?? item.latitude;
-        const lon = item.lon ?? item.longitude;
-        const dir = item.wind_direction ?? item.direction;
-        const spd = item.wind_speed ?? item.speed;
-        const u = item.u ?? -Math.sin((dir * Math.PI) / 180) * spd;
-        const v = item.v ?? -Math.cos((dir * Math.PI) / 180) * spd;
-        return {
-          lat,
-          lon,
-          u,
-          v,
-          speed: spd,
-          direction: dir,
-        };
-      });
-  }, [points]);
-
-  // 1. Fetch real-time meteorological wind vectors once from backend only when visible and not provided in props
   useEffect(() => {
-    let isMounted = true;
-
-    // Do not initiate network requests if overlay is toggled off
     if (!visible) return;
-
-    // If caller provided points with wind fields, use them directly without network calls
-    if (propVectors.length > 0) {
-      return;
-    }
-
-    // If cache is fresh, hydrate immediately without network request
-    if (cachedWindVectors && (Date.now() - lastWindFetchTime < WIND_CACHE_TTL_MS)) {
-      setLiveVectors(cachedWindVectors);
-      return;
-    }
-
-    // Guard against duplicate concurrent or repeated network requests in this component instance
-    if (hasFetchedRef.current) {
-      return;
-    }
-
-    const fetchRealTimeWind = async () => {
-      hasFetchedRef.current = true;
-      try {
-        if (!inflightWindPromise) {
-          inflightWindPromise = transportApi.getWindVectors()
-            .then(res => {
-              if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-                const mapped: VectorPoint[] = res.data.filter((item: any) => item.u != null && item.v != null).map((item: any) => ({
-                  lat: item.lat ?? item.latitude,
-                  lon: item.lon ?? item.longitude,
-                  u: item.u,
-                  v: item.v,
-                  speed: item.speed ?? Math.sqrt(item.u ** 2 + item.v ** 2),
-                  direction: item.direction ?? ((Math.atan2(-item.u, -item.v) * 180) / Math.PI + 360) % 360,
-                }));
-                cachedWindVectors = mapped;
-                lastWindFetchTime = Date.now();
-                return mapped;
-              }
-              return [];
-            })
-            .catch(err => {
-              console.warn('Wind data unavailable:', err);
-              // Back off for 5 minutes before retrying on failure
-              lastWindFetchTime = Date.now() - (WIND_CACHE_TTL_MS - 5 * 60 * 1000);
-              return [];
-            })
-            .finally(() => {
-              inflightWindPromise = null;
-            });
-        }
-
-        const data = await inflightWindPromise;
-        if (isMounted && data.length > 0) {
-          setLiveVectors(data);
-        }
-      } catch (err) {
-        console.warn('Wind vector handler exception:', err);
-      }
-    };
-
-    fetchRealTimeWind();
-
-    // Re-fetch only on explicit manual user refresh trigger
-    const onRefresh = () => {
-      hasFetchedRef.current = false;
-      cachedWindVectors = null;
-      lastWindFetchTime = 0;
-      if (visible && propVectors.length === 0) {
-        fetchRealTimeWind();
-      }
-    };
-    window.addEventListener('refresh-active-dashboard', onRefresh);
-
+    let active = true;
+    const load = () =>
+      transportApi.getLiveWind()
+        .then((res) => active && setWind(res.data?.cells?.length ? res.data : null))
+        .catch(() => active && setWind(null));
+    load();
+    const timer = setInterval(load, REFRESH_MS);
     return () => {
-      isMounted = false;
-      window.removeEventListener('refresh-active-dashboard', onRefresh);
+      active = false;
+      clearInterval(timer);
     };
-  }, [visible, propVectors.length]);
+  }, [visible]);
 
   useEffect(() => {
-    if (!visible) {
-      if (canvasRef.current) {
-        const ctx = canvasRef.current.getContext('2d');
-        if (ctx) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-      }
-      if (animFrameRef.current) {
-        cancelAnimationFrame(animFrameRef.current);
-        animFrameRef.current = null;
-      }
-      return;
-    }
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx || !visible || !wind || wind === 'loading') return;
 
-    const container = map.getContainer();
-    if (!container) return;
+    const origin = wind.cells.reduce((a, b) => (b.lat < a.lat || (b.lat === a.lat && b.lon < a.lon) ? b : a));
+    const field = new Map(wind.cells.map((c) => [
+      `${Math.round((c.lat - origin.lat) / wind.step)}_${Math.round((c.lon - origin.lon) / wind.step)}`, c,
+    ]));
+    let gusts: Gust[] = [];
+    let width = 0;
+    let height = 0;
 
-    // 2. Create or retrieve absolute canvas element over map
-    let canvas = canvasRef.current;
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.className = 'leaflet-wind-canvas-layer pointer-events-none absolute inset-0';
-      canvas.style.position = 'absolute';
-      canvas.style.left = '0px';
-      canvas.style.top = '0px';
-      canvas.style.width = '100%';
-      canvas.style.height = '100%';
-      canvas.style.zIndex = '400';
-      canvas.style.pointerEvents = 'none';
-      container.appendChild(canvas);
-      canvasRef.current = canvas;
-    }
+    const start = (): Gust => ({
+      trail: [{ x: Math.random() * width, y: Math.random() * height }],
+      age: 0,
+      life: 90 + Math.random() * 90,
+    });
 
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const resizeCanvas = () => {
-      if (!canvas || !container) return;
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
+    /** Move a gust one step along the wind. False once it leaves the measured area. */
+    const blow = (gust: Gust) => {
+      const { x, y } = gust.trail[gust.trail.length - 1];
+      const place = map.containerPointToLatLng([x, y]);
+      const w = windAt(field, wind.step, origin, place.lat, place.lng);
+      const speed = w ? Math.hypot(w.u, w.v) : 0;
+      if (!w || speed < 0.05) return false;
+      const pace = 0.5 + Math.min(speed, 14) * 0.16;
+      // Screen y runs down, so northward wind (v) moves up
+      gust.trail.push({ x: x + (w.u / speed) * pace, y: y - (w.v / speed) * pace });
+      if (gust.trail.length > TRAIL) gust.trail.shift();
+      gust.age += 1;
+      return gust.age < gust.life;
     };
 
-    resizeCanvas();
-
-    // 3. Build unified vector pool from props or live fetched vectors
-    const vectorPool: VectorPoint[] = [];
-
-    // Prioritize valid wind vectors passed in props
-    if (points && points.length > 0) {
-      for (let i = 0; i < points.length; i++) {
-        const pt = points[i];
-        const lat = pt.latitude ?? pt.lat;
-        const lon = pt.longitude ?? pt.lon;
-        const dir = pt.wind_direction ?? pt.direction;
-        const spd = pt.wind_speed ?? pt.speed;
-
-        if (lat != null && lon != null && dir != null && spd != null) {
-          const rad = (dir * Math.PI) / 180;
-          vectorPool.push({
-            lat,
-            lon,
-            u: pt.u ?? -Math.sin(rad) * spd,
-            v: pt.v ?? -Math.cos(rad) * spd,
-            speed: spd,
-            direction: dir,
-          });
-        }
-      }
-    }
-
-    // If points had no wind vectors, use the real-time live vectors from Supabase ERA5
-    if (vectorPool.length === 0 && liveVectors.length > 0) {
-      vectorPool.push(...liveVectors);
-    }
-
-    // No real wind data: draw nothing
-    if (vectorPool.length === 0) {
-      canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
-
-    // 4. Build high-performance 1-degree spatial hash grid for instant O(1) interpolation
-    const spatialGrid = new Map<string, VectorPoint[]>();
-    for (let i = 0; i < vectorPool.length; i++) {
-      const v = vectorPool[i];
-      const key = `${Math.floor(v.lat)}_${Math.floor(v.lon)}`;
-      let list = spatialGrid.get(key);
-      if (!list) {
-        list = [];
-        spatialGrid.set(key, list);
-      }
-      list.push(v);
-    }
-
-    // Helper: sample wind vector (speed in m/s, direction in degrees) using spatial grid
-    const getLocalWind = (lat: number, lon: number): { speed: number; direction: number } | null => {
-      if (vectorPool.length > 0) {
-        const baseLat = Math.floor(lat);
-        const baseLon = Math.floor(lon);
-        let uSum = 0;
-        let vSum = 0;
-        let totalW = 0;
-
-        // Search 3x3 neighboring 1-degree cells
-        for (let dLat = -1; dLat <= 1; dLat++) {
-          for (let dLon = -1; dLon <= 1; dLon++) {
-            const key = `${baseLat + dLat}_${baseLon + dLon}`;
-            const cellPoints = spatialGrid.get(key);
-            if (cellPoints) {
-              for (let i = 0; i < cellPoints.length; i++) {
-                const pt = cellPoints[i];
-                const d2 = (pt.lat - lat) ** 2 + (pt.lon - lon) ** 2;
-                if (d2 < 6.0) {
-                  const w = 1 / (d2 + 0.15);
-                  uSum += pt.u * w;
-                  vSum += pt.v * w;
-                  totalW += w;
-                }
-              }
-            }
-          }
-        }
-
-        if (totalW > 0) {
-          const u = uSum / totalW;
-          const v = vSum / totalW;
-          const spd = Math.sqrt(u * u + v * v);
-          const dir = (Math.atan2(-u, -v) * 180) / Math.PI;
-          return { speed: spd, direction: (dir + 360) % 360 };
-        }
-      }
-
-      return null; // No measurement nearby
-    };
-
-    // 5. Initialize Responsive Particle Pool (150 on mobile for 60fps, 300 on desktop)
-    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-    const PARTICLE_COUNT = isMobile ? 150 : 300;
-    const particles: Particle[] = [];
-
-    const spawnParticle = (p?: Particle): Particle => {
-      const bounds = map.getBounds();
-      const minLat = Math.max(6.5, bounds.getSouth());
-      const maxLat = Math.min(37.5, bounds.getNorth());
-      const minLon = Math.max(68.0, bounds.getWest());
-      const maxLon = Math.min(97.5, bounds.getEast());
-
-      // Guarantee particle is spawned inside India territory
-      let lat = 22.0;
-      let lon = 78.0;
-      let attempts = 0;
-      while (attempts < 35) {
-        const testLat = minLat + Math.random() * (maxLat - minLat);
-        const testLon = minLon + Math.random() * (maxLon - minLon);
-        if (isPointInIndia(testLon, testLat)) {
-          lat = testLat;
-          lon = testLon;
-          break;
-        }
-        attempts++;
-      }
-
-      const wind = getLocalWind(lat, lon);
-
-      const target = p || {
-        lat,
-        lon,
-        age: Math.floor(Math.random() * 60),
-        maxAge: 85 + Math.floor(Math.random() * 70),
-        speed: wind?.speed ?? 0,
-        trail: []
-      };
-
-      target.lat = lat;
-      target.lon = lon;
-      target.age = 0;
-      target.maxAge = 80 + Math.floor(Math.random() * 65);
-      target.speed = wind?.speed ?? 0;
-      target.trail = [];
-      return target;
-    };
-
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      const p = spawnParticle();
-      p.age = Math.floor(Math.random() * p.maxAge);
-      particles.push(p);
-    }
-
-    // 6. Animation loop with continuous flowing trails & velocity-graded colors
-    const MAX_TRAIL_LENGTH = isMobile ? 12 : 16;
-    const SPEED_SCALE = 0.0034; // Lat/lon step multiplier per m/s
-
-    const render = () => {
-      if (!canvas || !ctx) return;
-      resizeCanvas();
-
-      const width = canvas.width;
-      const height = canvas.height;
-
-      // Clear the canvas cleanly each frame to preserve underlying map clarity
-      ctx.clearRect(0, 0, width, height);
-
-      const bounds = map.getBounds();
-      const minLat = bounds.getSouth() - 0.5;
-      const maxLat = bounds.getNorth() + 0.5;
-      const minLon = bounds.getWest() - 0.5;
-      const maxLon = bounds.getEast() + 0.5;
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        p.age++;
-
-        // If particle expired, drifted outside view, or exited India territory, respawn
-        if (
-          p.age > p.maxAge ||
-          p.lat < minLat ||
-          p.lat > maxLat ||
-          p.lon < minLon ||
-          p.lon > maxLon ||
-          !isPointInIndia(p.lon, p.lat)
-        ) {
-          spawnParticle(p);
-          continue;
-        }
-
-        // Get current screen coordinate
-        const screenPt = map.latLngToContainerPoint([p.lat, p.lon]);
-
-        if (
-          screenPt.x < -30 ||
-          screenPt.x > width + 30 ||
-          screenPt.y < -30 ||
-          screenPt.y > height + 30
-        ) {
-          spawnParticle(p);
-          continue;
-        }
-
-        p.trail.push({ x: screenPt.x, y: screenPt.y });
-        if (p.trail.length > MAX_TRAIL_LENGTH) {
-          p.trail.shift();
-        }
-
-        // Advance particle along real-time wind vector
-        const wind = getLocalWind(p.lat, p.lon);
-        if (!wind) {
-          spawnParticle(p);
-          continue;
-        }
-        p.speed = wind.speed;
-        const rad = (wind.direction * Math.PI) / 180;
-        const u = -Math.sin(rad) * wind.speed;
-        const v = -Math.cos(rad) * wind.speed;
-
-        p.lon += u * SPEED_SCALE;
-        p.lat += v * SPEED_SCALE;
-
-        // Draw smooth streamline trail
-        const trailLen = p.trail.length;
-        if (trailLen >= 2) {
-          const lifeProgress = p.age / p.maxAge;
-          let overallAlpha = 0.85;
-          if (lifeProgress < 0.15) {
-            overallAlpha = (lifeProgress / 0.15) * 0.85;
-          } else if (lifeProgress > 0.8) {
-            overallAlpha = ((1 - lifeProgress) / 0.2) * 0.85;
-          }
-
-          // Real-time velocity color grading:
-          // Gentle (< 3.0 m/s): sky blue / cyan
-          // Moderate (3.0 - 6.0 m/s): vibrant cyan / teal
-          // High (> 6.0 m/s): warm amber / gold
-          const isHighWind = p.speed > 5.5;
-          const isModerate = p.speed >= 3.0 && p.speed <= 5.5;
-
-          for (let t = 0; t < trailLen - 1; t++) {
-            const p0 = p.trail[t];
-            const p1 = p.trail[t + 1];
-            const segAlpha = (t / (trailLen - 1)) * overallAlpha;
-
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y);
-            ctx.lineTo(p1.x, p1.y);
-
-            if (isHighWind) {
-              ctx.strokeStyle = `rgba(245, 158, 11, ${segAlpha})`; // amber-500
-            } else if (isModerate) {
-              ctx.strokeStyle = `rgba(14, 165, 233, ${segAlpha})`; // sky-500
-            } else {
-              ctx.strokeStyle = `rgba(56, 189, 248, ${segAlpha * 0.9})`; // sky-400
-            }
-
-            ctx.lineWidth = 1.2 + (t / trailLen) * 0.8;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-          }
-
-          // Glowing head dot
-          const head = p.trail[trailLen - 1];
+    // Thin at the tail and full at the front, so the direction shows even when still
+    const drawGust = ({ trail, age, life }: Gust) => {
+      const fade = Math.min(1, age / 15, (life - age) / 20);
+      if (fade <= 0) return;
+      // A soft shadow just below, then a see-through white that takes on the map's colour
+      for (const [color, strength, drop] of [['15, 35, 65', 0.45, 1.5], ['255, 255, 255', 0.95, 0]] as const) {
+        for (let i = 1; i < trail.length; i++) {
+          const t = i / (trail.length - 1);
           ctx.beginPath();
-          ctx.arc(head.x, head.y, 1.6, 0, Math.PI * 2);
-          ctx.fillStyle = isHighWind
-            ? `rgba(251, 191, 36, ${overallAlpha})`
-            : `rgba(224, 242, 254, ${overallAlpha})`;
-          ctx.fill();
+          ctx.moveTo(trail[i - 1].x + drop, trail[i - 1].y + drop);
+          ctx.lineTo(trail[i].x + drop, trail[i].y + drop);
+          ctx.strokeStyle = `rgba(${color}, ${t * fade * strength})`;
+          ctx.lineWidth = 0.4 + t * 1.6;
+          ctx.stroke();
         }
       }
-
-      animFrameRef.current = requestAnimationFrame(render);
     };
 
-    const onMapTransform = () => {
-      particles.forEach(p => {
-        p.trail = [];
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const paint = () => {
+      ctx.clearRect(0, 0, width, height);
+      ctx.lineCap = 'round';
+      gusts.forEach(drawGust);
+    };
+    const reset = () => {
+      ({ x: width, y: height } = map.getSize());
+      const ratio = window.devicePixelRatio || 1;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      gusts = Array.from({ length: Math.max(30, Math.min(220, Math.round((width * height) / AREA_PER_GUST))) }, () => {
+        const gust = start();
+        const steps = still ? 13 : Math.random() * 60;
+        for (let i = 0; i < steps && blow(gust); i++);
+        return gust;
       });
+      paint();
     };
 
-    map.on('movestart', onMapTransform);
-    map.on('zoomstart', onMapTransform);
-    map.on('resize', resizeCanvas);
+    let frame = 0;
+    let last = 0;
+    const animate = (now: number) => {
+      frame = requestAnimationFrame(animate);
+      if (now - last < 15) return;
+      last = now;
+      gusts = gusts.map((gust) => (blow(gust) ? gust : start()));
+      paint();
+    };
 
-    animFrameRef.current = requestAnimationFrame(render);
-
+    reset();
+    if (!still) frame = requestAnimationFrame(animate);
+    map.on('move zoomend resize', reset);
     return () => {
-      if (animFrameRef.current) {
-        cancelAnimationFrame(animFrameRef.current);
-      }
-      map.off('movestart', onMapTransform);
-      map.off('zoomstart', onMapTransform);
-      map.off('resize', resizeCanvas);
-      if (canvas && canvas.parentNode) {
-        canvas.parentNode.removeChild(canvas);
-      }
-      canvasRef.current = null;
+      cancelAnimationFrame(frame);
+      map.off('move zoomend resize', reset);
+      ctx.clearRect(0, 0, width, height);
     };
-  }, [map, visible, points, liveVectors]);
+  }, [map, wind, visible]);
 
-  return null;
-};
+  const time = wind && wind !== 'loading' && new Date(wind.observed_at).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+  });
 
-export default WindStreamlinesOverlay;
+  return (
+    <>
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 450 }} />
+      {visible && (
+        <div className="absolute left-2 bottom-2 px-2.5 py-1.5 bg-white text-slate-800 text-[11px] font-semibold border border-slate-300 pointer-events-none" style={{ zIndex: 460 }}>
+          {time ? `Wind blowing now (${time} IST)` : wind ? 'Loading live wind…' : 'Live wind: data unavailable'}
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
+import SplashScreen from './components/SplashScreen';
 import Sidebar from './components/Sidebar';
 import Footer from './components/Footer';
 import CookieConsent from './components/CookieConsent';
@@ -51,7 +52,7 @@ const DashboardLoadingSkeleton = () => (
         <div key={i} className="h-28 bg-white rounded-2xl border border-slate-200 shadow-xs"></div>
       ))}
     </div>
-    <div className="h-96 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-500 text-xs shadow-xs">
+    <div className="h-96 bg-white rounded-2xl border border-slate-200 flex items-center justify-center text-slate-600 text-xs shadow-xs">
       <span className="inline-block animate-spin mr-2">🛰️</span> Loading atmospheric geospatial telemetry...
     </div>
   </div>
@@ -234,8 +235,8 @@ function App() {
               <span>India National Grid</span>
             </span>
 
-            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 hidden xl:inline-flex shadow-2xs">
-              V1.2.0-Production
+            <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 inline-flex shadow-2xs">
+              Version 2
             </span>
           </div>
 
@@ -253,7 +254,7 @@ function App() {
 
             {/* Auto Refresh Toggler with 44px+ touch target */}
             <div className="hidden sm:flex items-center gap-1.5 bg-white px-2.5 py-0.5 rounded-lg border border-slate-200 shadow-2xs min-h-[38px]">
-              <span className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Auto Sync</span>
+              <span className="text-[11px] text-slate-600 uppercase tracking-wider font-bold">Auto Sync</span>
               <button
                 onClick={() => setAutoRefresh(!autoRefresh)}
                 className="min-w-[44px] min-h-[36px] flex items-center justify-center p-1.5 focus:outline-none cursor-pointer"
@@ -277,7 +278,7 @@ function App() {
             </div>
 
             {/* Telemetry Status Metrics */}
-            <div className="hidden lg:flex items-center gap-3 text-slate-500 text-[11px] font-mono">
+            <div className="hidden lg:flex items-center gap-3 text-slate-600 text-[11px] font-mono">
               <span>Latency: <strong className="text-sky-700 font-semibold">{latency}ms</strong></span>
               <span>•</span>
               <span>Sync: <strong className="text-teal-700 font-semibold">{syncText}</strong></span>
@@ -296,6 +297,8 @@ function App() {
         {/* Global Footer */}
         <Footer onNavigate={handleTabChange} />
       </main>
+
+      <SplashScreen />
 
       {/* Global Modals & Banners */}
       <CookieConsent />

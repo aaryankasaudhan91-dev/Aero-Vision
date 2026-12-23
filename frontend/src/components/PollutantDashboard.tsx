@@ -59,8 +59,8 @@ export const PollutantDashboard: React.FC = () => {
 
   const getPollutantColor = (val: number, pol: string) => {
     const limit = standards[pol] || 100;
-    if (val <= limit * 0.5) return '#0d9488'; // Clean Teal
-    if (val <= limit) return '#d97706'; // Moderate Amber
+    if (val <= limit * 0.5) return '#237f88'; // Clean Teal
+    if (val <= limit) return '#b45309'; // Moderate Amber
     return '#dc2626'; // Exceeds limit (Red)
   };
 
@@ -133,7 +133,7 @@ export const PollutantDashboard: React.FC = () => {
             <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent"></span>
           )}
         </h1>
-        <p className="text-slate-500 text-sm mt-1">
+        <p className="text-slate-600 text-sm mt-1">
           Granular spatial monitoring and regulatory standards comparison across Indian monitoring networks.
         </p>
       </div>
@@ -154,12 +154,12 @@ export const PollutantDashboard: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Spatial 3D / 2D Map */}
-        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[420px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[640px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3">
             <h3 className="text-sm font-heading font-bold text-slate-900">
               {selectedPollutant} Spatial Concentration Map
             </h3>
-            <span className="text-xs font-mono text-slate-500">
+            <span className="text-xs font-mono text-slate-600">
               CPCB Standard: {standards[selectedPollutant]} {selectedPollutant === 'CO' ? 'mg/m³' : 'μg/m³'}
             </span>
           </div>
@@ -180,7 +180,7 @@ export const PollutantDashboard: React.FC = () => {
               <h3 className="text-xs font-heading font-bold text-slate-800 uppercase tracking-wider">
                 Top 10 Hotspots ({selectedPollutant})
               </h3>
-              <span className="text-[10px] font-mono text-slate-500">Highest Values</span>
+              <span className="text-[11px] font-mono text-slate-600">Highest Values</span>
             </div>
 
             <div className="flex-1 h-[440px] min-h-[300px] min-w-0">
@@ -188,13 +188,13 @@ export const PollutantDashboard: React.FC = () => {
                 <ResponsiveContainer width="100%" height="100%" minWidth={100} minHeight={200}>
                   <BarChart data={ranking} layout="vertical" margin={{ left: 10, right: 20, top: 10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis type="number" stroke="#94a3b8" fontSize={10} tickLine={false} />
-                    <YAxis dataKey="name" type="category" stroke="#64748b" fontSize={9} width={90} tickLine={false} />
+                    <XAxis type="number" stroke="#475569" fontSize={11} tickLine={false} />
+                    <YAxis dataKey="name" type="category" stroke="#475569" fontSize={11} width={90} tickLine={false} />
                     <Tooltip
                       contentStyle={{
                         backgroundColor: '#ffffff',
                         borderColor: '#e2e8f0',
-                        borderRadius: '0.75rem',
+                        borderRadius: 0,
                         boxShadow: '0 10px 25px -5px rgba(0,0,0,0.08)',
                         fontSize: '11px',
                       }}
@@ -204,7 +204,7 @@ export const PollutantDashboard: React.FC = () => {
                       x={standards[selectedPollutant]}
                       stroke="#dc2626"
                       strokeDasharray="3 3"
-                      label={{ value: 'Limit', fill: '#dc2626', fontSize: 10, position: 'top' }}
+                      label={{ value: 'Limit', fill: '#dc2626', fontSize: 11, position: 'top' }}
                     />
                     <Bar dataKey="value" radius={[0, 4, 4, 0]}>
                       {ranking.map((entry, index) => (
@@ -214,10 +214,10 @@ export const PollutantDashboard: React.FC = () => {
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="flex flex-col items-center justify-center h-full text-slate-400 text-center p-6 border border-dashed border-slate-200 rounded-xl">
+                <div className="flex flex-col items-center justify-center h-full text-slate-600 text-center p-6 border border-dashed border-slate-200 rounded-xl">
                   <span className="text-2xl mb-2">📊</span>
                   <span className="text-xs font-medium text-slate-600">No Hotspot Data Available</span>
-                  <p className="text-[10px] text-slate-400 mt-1 max-w-xs">
+                  <p className="text-[11px] text-slate-600 mt-1 max-w-xs">
                     No active stations exceeded standard metrics or reported readings for this pollutant on this date.
                   </p>
                 </div>

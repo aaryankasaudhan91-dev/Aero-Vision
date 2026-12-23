@@ -7,7 +7,7 @@ export const TermsAndConditions: React.FC = () => {
       <div className="p-6 md:p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-8 text-slate-700 dark:text-slate-300">
         {/* Header Banner */}
         <div className="border-b border-slate-200 dark:border-slate-800 pb-6">
-          <div className="flex items-center gap-2 text-xs text-purple-700 dark:text-purple-400 font-bold uppercase tracking-wider mb-2">
+          <div className="flex items-center gap-2 text-xs text-sky-700 dark:text-sky-400 font-bold uppercase tracking-wider mb-2">
             <span>Academic Research Project</span>
             <span>•</span>
             <span>Educational & Open Science Terms of Use</span>
@@ -15,7 +15,7 @@ export const TermsAndConditions: React.FC = () => {
           <h1 className="text-3xl md:text-4xl font-extrabold text-slate-950 dark:text-white tracking-tight">
             Terms & Conditions of Use
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-2">
+          <p className="text-slate-600 dark:text-slate-600 text-sm mt-2">
             Project Leads & Developers: <strong>Aaryan Kasaudhan, Akshay Paswan, Jitendra Choudhary</strong> | Non-Commercial Student Academic Project | Effective: September 2026
           </p>
         </div>
@@ -87,7 +87,7 @@ export const TermsAndConditions: React.FC = () => {
               <p className="font-bold text-slate-950 dark:text-white text-sm">Project AeroVision — Student Research Project</p>
               <p>Lead Developers: <strong>Aaryan Kasaudhan, Akshay Paswan, Jitendra Choudhary</strong></p>
               <p>
-                Email: <a href="mailto:aaryankasaudhan91@gmail.com" className="text-purple-600 dark:text-purple-400 font-semibold hover:underline">aaryankasaudhan91@gmail.com</a>
+                Email: <a href="mailto:aaryankasaudhan91@gmail.com" className="text-sky-600 dark:text-sky-400 font-semibold hover:underline">aaryankasaudhan91@gmail.com</a>
               </p>
               <p>Location: India</p>
             </div>

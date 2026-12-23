@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { INDIA_GEOJSON, clipCanvasToIndia, isPointInIndia } from '../utils/indiaMask';
 import { transportApi } from '../services/api';
+import { SURFACE_BOUNDS, classIndex, colorForValue, legendLabel, drawSurface, getMapScale } from '../lib/mapColors';
+import type { MapDataType } from '../lib/mapColors';
 
 interface MapPoint {
   latitude: number;
@@ -17,10 +19,12 @@ interface MapPoint {
 
 interface IndiaMap3DProps {
   points: MapPoint[];
-  dataType?: 'aqi' | 'hcho' | 'fire' | 'pollutant' | 'weather';
+  surfacePoints?: { latitude: number; longitude: number; value: number }[];
+  dataType?: MapDataType;
   pollutantName?: string;
   variableName?: string;
   unit?: string;
+  hideTitle?: boolean;
 }
 
 // Center reference and scaling factor for 3D geospatial projection
@@ -28,141 +32,33 @@ const CENTER_LON = 80.0;
 const CENTER_LAT = 22.0;
 const MAP_SCALE = 0.46;
 
-// Surrounding countries and geographical features to provide complete subcontinental context
-const SURROUNDING_COUNTRIES: { name: string; labelPos: [number, number]; coordinates: [number, number][] }[] = [
-  {
-    name: 'PAKISTAN',
-    labelPos: [68.0, 29.5],
-    coordinates: [
-      [68.5, 23.5], [66.5, 25.2], [62.0, 25.2], [61.5, 28.0], [62.5, 29.5],
-      [64.0, 29.5], [66.5, 31.5], [69.5, 32.0], [71.0, 34.0], [71.5, 36.0],
-      [74.5, 37.0], [74.5, 32.5], [74.0, 31.0], [71.0, 27.5], [70.5, 25.0], [68.5, 23.5]
-    ]
-  },
-  {
-    name: 'NEPAL',
-    labelPos: [84.0, 28.4],
-    coordinates: [
-      [80.0, 28.8], [81.0, 30.2], [82.0, 30.0], [84.0, 28.5], [88.0, 28.0],
-      [88.2, 26.8], [85.0, 26.8], [83.5, 27.5], [81.5, 28.5], [80.0, 28.8]
-    ]
-  },
-  {
-    name: 'BHUTAN',
-    labelPos: [90.5, 27.5],
-    coordinates: [
-      [88.8, 27.2], [89.5, 28.2], [91.5, 28.3], [92.1, 27.4], [92.0, 26.8],
-      [89.8, 26.8], [88.8, 27.2]
-    ]
-  },
-  {
-    name: 'BANGLADESH',
-    labelPos: [90.2, 23.8],
-    coordinates: [
-      [88.0, 26.5], [89.0, 26.2], [89.5, 25.2], [92.0, 25.1], [92.3, 23.7],
-      [92.2, 21.3], [91.8, 21.5], [90.5, 22.0], [89.0, 21.8], [89.0, 23.0],
-      [88.2, 24.5], [88.0, 26.5]
-    ]
-  },
-  {
-    name: 'SRI LANKA',
-    labelPos: [80.7, 7.8],
-    coordinates: [
-      [79.8, 9.8], [80.3, 9.8], [81.3, 8.6], [81.8, 7.3], [81.2, 6.0],
-      [80.5, 5.9], [79.8, 6.9], [79.8, 8.5], [79.8, 9.8]
-    ]
-  },
-  {
-    name: 'MYANMAR',
-    labelPos: [95.2, 21.5],
-    coordinates: [
-      [92.5, 21.0], [92.3, 23.7], [93.5, 24.0], [95.0, 26.0], [97.0, 28.0],
-      [98.5, 27.5], [98.5, 25.0], [97.5, 23.0], [96.0, 21.0], [94.5, 19.5], [92.5, 21.0]
-    ]
-  }
-];
+const TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile';
 
-const WATER_BODIES = [
-  { name: 'ARABIAN SEA', pos: [68.5, 15.0] as [number, number] },
-  { name: 'BAY OF BENGAL', pos: [89.5, 14.5] as [number, number] },
-  { name: 'INDIAN OCEAN', pos: [78.5, 2.5] as [number, number] }
-];
-
-// Helper to determine color corresponding to an interpolated value
-function getPointColor(val: number, dataType: string = 'aqi', customColor?: string): string {
-  if (customColor) return customColor;
-  if (dataType === 'weather') {
-    if (val < 15) return '#3b82f6';
-    if (val < 25) return '#60a5fa';
-    if (val < 30) return '#fbbf24';
-    if (val < 35) return '#f97316';
-    return '#ef4444';
+/** The same world map as the 2D view, laid flat under India. */
+function addMapTiles(group: THREE.Group, zoom: number, columns: [number, number], rows: [number, number], height: number) {
+  const count = 2 ** zoom;
+  const latAt = (row: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / count))) * 180) / Math.PI;
+  const loader = new THREE.TextureLoader();
+  const width = (360 / count) * MAP_SCALE;
+  const textures: THREE.Texture[] = [];
+  for (let col = columns[0]; col <= columns[1]; col++) {
+    for (let row = rows[0]; row <= rows[1]; row++) {
+      const geometry = new THREE.PlaneGeometry(width, 1, 1, 16);
+      const x = ((360 * (col + 0.5)) / count - 180 - CENTER_LON) * MAP_SCALE;
+      const position = geometry.attributes.position;
+      // Tiles are drawn in Web Mercator: move each strip to its true latitude
+      for (let i = 0; i < position.count; i++) {
+        position.setXY(i, x + position.getX(i), (latAt(row + 0.5 - position.getY(i)) - CENTER_LAT) * MAP_SCALE);
+      }
+      const texture = loader.load(`${TILE_URL}/${zoom}/${row}/${col}`);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      textures.push(texture);
+      const tile = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, color: '#e6edf7' }));
+      tile.position.z = height;
+      group.add(tile);
+    }
   }
-  if (dataType === 'aqi') {
-    if (val > 300) return '#a855f7'; // Purple (Severe)
-    if (val > 200) return '#ef4444'; // Red (Very Poor)
-    if (val > 100) return '#f97316'; // Orange (Moderate/Poor)
-    if (val > 50) return '#eab308';  // Yellow (Satisfactory)
-    return '#10b981';                // Emerald (Good)
-  }
-  if (dataType === 'hcho') {
-    return val > 1.5 ? '#ec4899' : '#6366f1';
-  }
-  if (dataType === 'fire') {
-    return val > 150 ? '#f43f5e' : '#f97316';
-  }
-  if (val > 75) return '#ef4444';
-  return '#06b6d4';
-}
-
-function getAQILabel(val: number, dataType: string = 'aqi'): string {
-  if (dataType === 'weather') {
-    if (val < 15) return 'Cool';
-    if (val < 25) return 'Mild';
-    if (val < 30) return 'Warm';
-    if (val < 35) return 'Hot';
-    return 'Very Hot';
-  }
-  if (dataType === 'aqi') {
-    if (val > 300) return 'Severe';
-    if (val > 200) return 'Very Poor';
-    if (val > 100) return 'Moderate';
-    if (val > 50) return 'Satisfactory';
-    return 'Good';
-  }
-  if (dataType === 'fire') {
-    return val > 150 ? 'High FRP' : 'Normal FRP';
-  }
-  return 'Telemetry Node';
-}
-
-// Create a high-res text billboard sprite for regional names & waters
-function createTextSprite(text: string, color = '#64748b', fontSize = 22, opacity = 0.75): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return new THREE.Sprite();
-
-  ctx.font = `600 ${fontSize}px "Inter", -apple-system, sans-serif`;
-  ctx.fillStyle = color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.letterSpacing = '3px';
-  ctx.fillText(text, 192, 48);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
-  const spriteMaterial = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-  });
-
-  const sprite = new THREE.Sprite(spriteMaterial);
-  sprite.scale.set(3.2, 0.8, 1);
-  return sprite;
+  return textures;
 }
 
 // Generate soft radial glow texture for continuous luminous atmospheric wind particles
@@ -187,9 +83,11 @@ function createGlowTexture(): THREE.CanvasTexture {
 
 export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
   points,
+  surfacePoints,
   dataType,
   variableName = 'AQI',
   unit = '',
+  hideTitle = false,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -245,77 +143,27 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     );
   }, []);
 
+  const scale = useMemo(() => getMapScale(dataType, variableName), [dataType, variableName]);
+
   // Generate continuous WebGL heatmap texture clipped STRICTLY to India
   const heatmapTexture = useMemo(() => {
     if (points.length === 0) return null;
 
-    const width = 80;
-    const height = 80;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-
-    const minLat = 5.0;
-    const maxLat = 38.5;
-    const minLon = 67.0;
-    const maxLon = 99.0;
-
-    const imgData = ctx.createImageData(width, height);
-
-    for (let r = 0; r < height; r++) {
-      const lat = maxLat - (r / (height - 1)) * (maxLat - minLat);
-      for (let c = 0; c < width; c++) {
-        const lon = minLon + (c / (width - 1)) * (maxLon - minLon);
-
-        let numerator = 0;
-        let denominator = 0;
-        let exactColor = null;
-
-        for (let i = 0; i < points.length; i++) {
-          const pt = points[i];
-          const d2 = (pt.latitude - lat) ** 2 + (pt.longitude - lon) ** 2;
-
-          if (d2 < 0.006) {
-            exactColor = getPointColor(pt.value, dataType || 'aqi', pt.color);
-            break;
-          }
-          const weight = 1 / (d2 ** 1.15);
-          numerator += pt.value * weight;
-          denominator += weight;
-        }
-
-        let hex = '#10b981';
-        if (exactColor) {
-          hex = exactColor;
-        } else if (denominator > 0) {
-          const val = numerator / denominator;
-          hex = getPointColor(val, dataType || 'aqi');
-        }
-
-        const red = parseInt(hex.slice(1, 3), 16) || 0;
-        const green = parseInt(hex.slice(3, 5), 16) || 0;
-        const blue = parseInt(hex.slice(5, 7), 16) || 0;
-
-        const idx = (r * width + c) * 4;
-        imgData.data[idx] = red;
-        imgData.data[idx + 1] = green;
-        imgData.data[idx + 2] = blue;
-        imgData.data[idx + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(imgData, 0, 0);
-
-    // Vector-clip strictly to India's MultiPolygon boundary (leaving outside 100% transparent)
+    const canvas = drawSurface(surfacePoints ?? points, scale, false);
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return null;
+    // Plain land where there is no reading
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#5b6b85';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const { minLat, maxLat, minLon, maxLon } = SURFACE_BOUNDS;
     const clippedCanvas = clipCanvasToIndia(canvas, minLat, maxLat, minLon, maxLon);
     const texture = new THREE.CanvasTexture(clippedCanvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     texture.magFilter = THREE.LinearFilter;
     return texture;
-  }, [points, dataType]);
+  }, [points, surfacePoints, scale]);
 
   // Main Persistent WebGL Scene Initialization (Mounts ONCE to prevent canvas teardowns & glitches)
   useEffect(() => {
@@ -328,10 +176,9 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     // 1. Scene setup with modern crisp studio background
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0b1329'); // Deep midnight space canvas
-    scene.fog = new THREE.FogExp2('#0b1329', 0.02);
 
     // 2. Camera setup
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 400);
     camera.position.set(0, -11.5, 14.5);
     cameraRef.current = camera;
     targetCameraPos.current.set(0, -11.5, 14.5);
@@ -356,7 +203,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.minDistance = 5.5;
-    controls.maxDistance = 28;
+    controls.maxDistance = 110;
     controls.maxPolarAngle = Math.PI / 2 - 0.05; // Prevent dipping below plate
     controls.autoRotate = false; // Auto-rotation off by default
     controls.autoRotateSpeed = 0.75;
@@ -385,7 +232,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     for (let r = 4; r <= 13; r += 3) {
       const ringGeo = new THREE.RingGeometry(r - 0.015, r + 0.015, 64);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#0284c7'),
+        color: new THREE.Color('#1860a8'),
         transparent: true,
         opacity: 0.12,
         side: THREE.DoubleSide,
@@ -395,60 +242,14 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
       oceanGroup.add(ringMesh);
     }
 
-    // Water body floating text markers
-    WATER_BODIES.forEach(wb => {
-      const p = project(wb.pos[0], wb.pos[1]);
-      const sprite = createTextSprite(wb.name, '#38bdf8', 18, 0.5);
-      sprite.position.set(p.x, p.y, 0.08);
-      oceanGroup.add(sprite);
-    });
-
-    // 6. Surrounding Neighboring Countries (Pakistan, Nepal, Bangladesh, Sri Lanka, Myanmar, Bhutan)
+    // 6. The world around India: all of it coarsely, the region around India in detail
     const surroundingsGroup = new THREE.Group();
     surroundingsGroupRef.current = surroundingsGroup;
     rootGroup.add(surroundingsGroup);
-
-    const surroundMaterial = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#1e293b'),
-      roughness: 0.75,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.9,
-    });
-    const surroundLineMaterial = new THREE.LineBasicMaterial({
-      color: new THREE.Color('#475569'),
-      transparent: true,
-      opacity: 0.5,
-    });
-
-    SURROUNDING_COUNTRIES.forEach(country => {
-      const shape = new THREE.Shape();
-      country.coordinates.forEach(([lon, lat], i) => {
-        const p = project(lon, lat);
-        if (i === 0) shape.moveTo(p.x, p.y);
-        else shape.lineTo(p.x, p.y);
-      });
-      shape.closePath();
-
-      const geom = new THREE.ExtrudeGeometry(shape, {
-        depth: 0.12,
-        bevelEnabled: false,
-      });
-      const mesh = new THREE.Mesh(geom, surroundMaterial);
-      mesh.receiveShadow = true;
-      surroundingsGroup.add(mesh);
-
-      // Boundary outline
-      const edges = new THREE.EdgesGeometry(geom);
-      const lines = new THREE.LineSegments(edges, surroundLineMaterial);
-      surroundingsGroup.add(lines);
-
-      // Floating country label
-      const lp = project(country.labelPos[0], country.labelPos[1]);
-      const label = createTextSprite(country.name, '#94a3b8', 16, 0.7);
-      label.position.set(lp.x, lp.y, 0.25);
-      surroundingsGroup.add(label);
-    });
+    const mapTextures = [
+      ...addMapTiles(surroundingsGroup, 2, [0, 3], [0, 3], 0.03),
+      ...addMapTiles(surroundingsGroup, 5, [20, 26], [10, 16], 0.05),
+    ];
 
     // 7. Elevated 3D India Landmass Geometry (Generated from official INDIA_GEOJSON)
     const indiaGroup = new THREE.Group();
@@ -654,7 +455,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
     sunLight.shadow.bias = -0.001;
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight('#0284c7', 0.7);
+    const fillLight = new THREE.DirectionalLight('#1860a8', 0.7);
     fillLight.position.set(-10, -10, 10);
     scene.add(fillLight);
 
@@ -673,7 +474,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
 
       raycaster.setFromCamera(mouse, camera);
       const pillars = pillarsGroupRef.current ? (pillarsGroupRef.current.children.filter((c: any) => c.userData?.label) as THREE.Mesh[]) : [];
-      const intersects = raycaster.intersectObjects(pillars);
+      const intersects = raycaster.intersectObjects(pillars, false);
 
       if (intersects.length > 0) {
         const hit = intersects[0].object as THREE.Mesh;
@@ -818,6 +619,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
         }
       });
 
+      mapTextures.forEach((texture) => texture.dispose());
       renderer.dispose();
     };
   }, [project]);
@@ -845,11 +647,11 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
 
   useEffect(() => {
     let active = true;
-    transportApi.getWindVectors()
+    transportApi.getLiveWind()
       .then((res) => {
-        if (!active || !Array.isArray(res.data)) return;
+        if (!active || !Array.isArray(res.data?.cells)) return;
         const field = new Map<string, { u: number; v: number }>();
-        res.data.forEach((w: any) => {
+        res.data.cells.forEach((w: any) => {
           if (w.u != null && w.v != null) field.set(`${Math.floor(w.lat)}_${Math.floor(w.lon)}`, { u: w.u, v: w.v });
         });
         windFieldRef.current = field;
@@ -891,7 +693,7 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
 
     points.forEach((pt) => {
       const p = project(pt.longitude, pt.latitude);
-      const color = getPointColor(pt.value, dataType || 'aqi', pt.color);
+      const color = scale.classes.length > 0 ? colorForValue(scale, pt.value) : pt.color || '#1e8fc4';
 
       // Proportional architectural height (0.18 to 0.95 units)
       let h = 0.3;
@@ -948,12 +750,12 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
         ...pt,
         computedColor: color,
         height: h,
-        aqiCategory: getAQILabel(pt.value, dataType || 'aqi'),
+        aqiCategory: scale.classes.length > 0 ? legendLabel(scale, classIndex(scale, pt.value)) : '',
       };
 
       pillarsGroup.add(pillarMesh);
     });
-  }, [points, dataType, project]);
+  }, [points, dataType, project, scale]);
 
   // Smooth Camera Presets Handler with silky transition
   const setCameraView = (preset: 'perspective' | 'top' | 'horizon') => {
@@ -977,8 +779,8 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
       {/* 3D WebGL Canvas Viewport */}
       <div ref={mountRef} className="w-full h-full absolute inset-0 cursor-grab active:cursor-grabbing" />
 
-      {/* Top Left: Sleek WebGL HUD Badge */}
-      <div className="absolute top-4 left-4 glass-card p-2.5 rounded-xl pointer-events-auto border border-slate-700/60 bg-slate-900/80 backdrop-blur-md shadow-lg flex flex-col gap-1 z-10 max-w-[260px]">
+      {/* Top Left: Sleek WebGL HUD Badge (full screen has its own title there) */}
+      {!hideTitle && <div className="absolute top-4 left-4 glass-card p-2.5 rounded-xl pointer-events-auto border border-slate-700/60 bg-slate-900/80 backdrop-blur-md shadow-lg hidden sm:flex flex-col gap-1 z-10 max-w-[260px]">
         <div className="text-xs text-white font-heading font-bold tracking-tight flex items-center gap-2">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
@@ -986,21 +788,21 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </span>
           WEBGL 3D ATMOSPHERIC ENGINE
         </div>
-        <div className="text-[10px] text-slate-400">
+        <div className="text-[11px] text-slate-300">
           Continuous Streamlines • Masked Telemetry Plate
         </div>
-      </div>
+      </div>}
 
       {/* Top Right: Camera Presets & Layer Toggles (Positioned neatly at top-16 right-4) */}
-      <div className="absolute top-16 right-4 flex flex-col items-end gap-1.5 z-20 pointer-events-auto">
+      <div className="absolute top-16 right-2.5 left-2.5 sm:right-4 sm:left-auto flex flex-col items-end gap-1.5 z-20 pointer-events-auto">
         {/* Camera Angle Presets */}
         <div className="glass-card p-1 rounded-xl border border-slate-700/60 bg-slate-900/85 backdrop-blur-md flex items-center gap-1 shadow-md">
           <button
             onClick={() => setCameraView('perspective')}
-            className={`px-2.5 py-1 rounded-lg text-[10px] font-heading font-semibold transition-all duration-200 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-heading font-semibold transition-all duration-200 ${
               cameraPreset === 'perspective'
                 ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
             }`}
             title="3D Dynamic Perspective"
           >
@@ -1008,10 +810,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setCameraView('top')}
-            className={`px-2.5 py-1 rounded-lg text-[10px] font-heading font-semibold transition-all duration-200 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-heading font-semibold transition-all duration-200 ${
               cameraPreset === 'top'
                 ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
             }`}
             title="Top-Down Bird's Eye GIS View"
           >
@@ -1019,10 +821,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setCameraView('horizon')}
-            className={`px-2.5 py-1 rounded-lg text-[10px] font-heading font-semibold transition-all duration-200 ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-heading font-semibold transition-all duration-200 ${
               cameraPreset === 'horizon'
                 ? 'bg-sky-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
             }`}
             title="Cinematic Horizon View"
           >
@@ -1031,13 +833,13 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
         </div>
 
         {/* Feature Layer Toggles (Auto-rotate defaults to OFF) */}
-        <div className="glass-card p-1 rounded-xl border border-slate-700/60 bg-slate-900/85 backdrop-blur-md flex items-center gap-1 shadow-md">
+        <div className="glass-card p-1 rounded-xl border border-slate-700/60 bg-slate-900/85 backdrop-blur-md flex flex-wrap justify-end items-center gap-1 shadow-md">
           <button
             onClick={() => setShowHeatmap(!showHeatmap)}
-            className={`px-2 py-0.5 rounded-md text-[9px] font-heading font-bold uppercase transition-all duration-200 ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-heading font-bold uppercase transition-all duration-200 ${
               showHeatmap
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title="Toggle India Heatmap Texture"
           >
@@ -1045,10 +847,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setShowPillars(!showPillars)}
-            className={`px-2 py-0.5 rounded-md text-[9px] font-heading font-bold uppercase transition-all duration-200 ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-heading font-bold uppercase transition-all duration-200 ${
               showPillars
-                ? 'bg-amber-600 text-white'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title="Toggle 3D Data Pillars"
           >
@@ -1056,10 +858,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setShowWindFlow(!showWindFlow)}
-            className={`px-2 py-0.5 rounded-md text-[9px] font-heading font-bold uppercase transition-all duration-200 ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-heading font-bold uppercase transition-all duration-200 ${
               showWindFlow
-                ? 'bg-cyan-600 text-white'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             disabled={!hasWindData}
             title={hasWindData ? 'Toggle Atmospheric 3D Breeze Streamlines' : 'Wind data unavailable'}
@@ -1068,10 +870,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setShowSurroundings(!showSurroundings)}
-            className={`px-2 py-0.5 rounded-md text-[9px] font-heading font-bold uppercase transition-all duration-200 ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-heading font-bold uppercase transition-all duration-200 ${
               showSurroundings
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title="Toggle Neighboring Countries & Oceans"
           >
@@ -1079,10 +881,10 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
           </button>
           <button
             onClick={() => setAutoRotate(!autoRotate)}
-            className={`px-2 py-0.5 rounded-md text-[9px] font-heading font-bold uppercase transition-all duration-200 ${
+            className={`px-2 py-0.5 rounded-md text-[11px] font-heading font-bold uppercase transition-all duration-200 ${
               autoRotate
-                ? 'bg-purple-600 text-white'
-                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'
+                ? 'bg-sky-600 text-white'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
             title="Toggle Auto Orbit Rotation"
           >
@@ -1105,23 +907,24 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
             {tooltip.title}
           </div>
           {tooltip.state && (
-            <div className="text-[10px] text-slate-400 font-medium">
+            <div className="text-[11px] text-slate-300 font-medium">
               {tooltip.state}
             </div>
           )}
           <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-slate-800 pt-1.5">
-            <span className="text-[10px] uppercase text-slate-400 font-semibold">{variableName}:</span>
-            <span className="font-mono font-bold text-sm" style={{ color: tooltip.color }}>
+            <span className="text-[11px] uppercase text-slate-300 font-semibold">{variableName}:</span>
+            <span className="font-mono font-bold text-sm text-white">
               {tooltip.valStr}
             </span>
           </div>
           {tooltip.category && (
-            <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-white" style={{ backgroundColor: tooltip.color }}>
+            <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white">
+              <span className="w-3 h-3 border border-white" style={{ backgroundColor: tooltip.color }} />
               {tooltip.category}
             </div>
           )}
           {tooltip.windStr && (
-            <div className="mt-1 text-[10px] text-slate-400">
+            <div className="mt-1 text-[11px] text-slate-300">
               Wind: <span className="font-mono text-slate-200">{tooltip.windStr}</span>
             </div>
           )}
@@ -1129,17 +932,18 @@ export const IndiaMap3D: React.FC<IndiaMap3DProps> = ({
       )}
 
       {/* Bottom Bar: Telemetry Stats & Navigation Help */}
-      <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[10px] text-slate-400 pointer-events-none z-10">
+      <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2 text-[11px] text-slate-300 pointer-events-none z-10">
         <div className="flex items-center gap-2">
-          <span className="glass-card px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/70 font-mono">
+          <span className="glass-card px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/90 font-mono">
             {points.length} Live Spatial Telemetry Nodes
           </span>
-          <span className="hidden sm:inline-block glass-card px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/70 font-mono">
+          <span className="hidden sm:inline-block glass-card px-2.5 py-1 rounded-lg border border-slate-800 bg-slate-900/90 font-mono">
             Projection: EPSG:4326 Subcontinental Plate
           </span>
         </div>
-        <div className="glass-card px-3 py-1 rounded-lg border border-slate-800 bg-slate-900/70 text-[10px] text-slate-300">
-          Left Click: Rotate • Right Click: Pan • Scroll: Zoom
+        <div className="glass-card px-3 py-1 rounded-lg border border-slate-800 bg-slate-900/90 text-[11px] text-slate-300">
+          <span className="hidden sm:inline">Left Click: Rotate • Right Click: Pan • Scroll: Zoom</span>
+          <span className="sm:hidden">Drag: Rotate • Pinch: Zoom</span>
         </div>
       </div>
     </div>

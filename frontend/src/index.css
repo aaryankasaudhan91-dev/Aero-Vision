@@ -3,6 +3,39 @@
 /* Leaflet CSS */
 @import "leaflet/dist/leaflet.css";
 
+/* The site has one light theme: ignore the device's dark mode */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Colours sampled from the logo, and sharp corners */
+@theme {
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --color-sky-50: #eef5fc;
+  --color-sky-100: #d9e9f8;
+  --color-sky-200: #b5d3f0;
+  --color-sky-300: #7fb3e3;
+  --color-sky-400: #4693d3;
+  --color-sky-500: #2a78c0;
+  --color-sky-600: #1860a8;
+  --color-sky-700: #184890;
+  --color-sky-800: #163c78;
+  --color-sky-900: #12305f;
+  --color-sky-950: #0b1f40;
+  --color-teal-50: #ebf8f7;
+  --color-teal-100: #cdeeec;
+  --color-teal-200: #9fdedb;
+  --color-teal-300: #6cccc9;
+  --color-teal-400: #48c0c0;
+  --color-teal-500: #309aa0;
+  --color-teal-600: #237f88;
+  --color-teal-700: #1d676f;
+  --color-teal-800: #1a535a;
+  --color-teal-900: #16434a;
+}
+
 :root {
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
   --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
@@ -13,11 +46,11 @@
   --bg-surface-subtle: #f1f5f9;
   --border-subtle: #e2e8f0;
   --border-medium: #cbd5e1;
-  --border-active: #0284c7;
+  --border-active: #1860a8;
   
-  --primary: #0284c7;
-  --primary-hover: #0369a1;
-  --secondary: #0d9488;
+  --primary: #1860a8;
+  --primary-hover: #184890;
+  --secondary: #237f88;
   --accent-indigo: #6366f1;
   
   --text-main: #0f172a;
@@ -63,26 +96,23 @@ code, kbd, samp, pre, .font-mono {
   background: #94a3b8;
 }
 
-/* Glassmorphism & Surface Classes */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(226, 232, 240, 0.85);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.03);
+/* Surfaces. In a layer, so a background or text colour set on the element wins. */
+@layer components {
+  .glass-panel,
+  .glass-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
+  }
 }
 
 .glass-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
-  border-color: rgba(2, 132, 199, 0.35);
-  box-shadow: 0 12px 28px -6px rgba(2, 132, 199, 0.1), 0 4px 8px -2px rgba(15, 23, 42, 0.03);
-  transform: translateY(-2px);
+  border-color: #3090c0;
+  box-shadow: 0 8px 22px -10px rgba(24, 72, 144, 0.35);
 }
 
 /* 3D Depth & Perspective */
@@ -100,13 +130,12 @@ code, kbd, samp, pre, .font-mono {
 }
 
 .card-3d:hover {
-  transform: translateY(-4px) scale(1.005);
-  box-shadow: 0 20px 35px -10px rgba(2, 132, 199, 0.12), 0 8px 16px -4px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 20px 35px -10px rgba(24, 96, 168, 0.12), 0 8px 16px -4px rgba(15, 23, 42, 0.04);
 }
 
 /* Glow Effects */
 .glow-sky {
-  box-shadow: 0 0 20px rgba(2, 132, 199, 0.2);
+  box-shadow: 0 0 20px rgba(24, 96, 168, 0.2);
 }
 
 .glow-teal {
@@ -116,17 +145,23 @@ code, kbd, samp, pre, .font-mono {
 /* Leaflet Container Styling */
 .leaflet-container {
   width: 100%;
-  height: 100%;
   background-color: #f1f5f9 !important;
-  border-radius: 0.75rem;
+  border-radius: 0;
   font-family: var(--font-sans);
 }
 
 .leaflet-bar {
   border: 1px solid #e2e8f0 !important;
-  border-radius: 0.5rem !important;
+  border-radius: 0 !important;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Phones zoom by pinching, which leaves room for the map */
+@media (max-width: 639px) {
+  .leaflet-control-zoom {
+    display: none;
+  }
 }
 
 .leaflet-bar a {
@@ -138,7 +173,7 @@ code, kbd, samp, pre, .font-mono {
 
 .leaflet-bar a:hover {
   background-color: #f8fafc !important;
-  color: #0284c7 !important;
+  color: #1860a8 !important;
 }
 
 /* Form Inputs & Controls */
@@ -146,14 +181,14 @@ select, input[type="date"], input[type="text"] {
   background-color: #ffffff;
   color: #0f172a;
   border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  border-radius: 0;
   transition: all 0.2s ease;
 }
 
 select:focus, input[type="date"]:focus, input[type="text"]:focus {
-  border-color: #0284c7;
+  border-color: #1860a8;
   outline: none;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  box-shadow: 0 0 0 3px rgba(24, 96, 168, 0.15);
 }
 
 /* AQI Categories styling (WCAG 2.1 AAA Compliant on Light Background) */
@@ -165,7 +200,7 @@ select:focus, input[type="date"]:focus, input[type="text"]:focus {
 }
 
 .aqi-satisfactory {
-  color: #0d9488;
+  color: #0f766e;
   background-color: #f0fdfa;
   border: 1px solid #99f6e4;
   font-weight: 600;
@@ -247,154 +282,199 @@ select:focus, input[type="date"]:focus, input[type="text"]:focus {
 }
 
 /* ========================================================
-   ANTI-METAL BUTTON DESIGN SYSTEM (AeroVision Precision Milled)
-   Anodized aerospace alloys, micro-chamfered specular rims,
-   iridescent light sweep reflections, and solid tactile actuation.
+   LOGO SHAPES
+   The logo's blue to green sweep, the pointed ends of its eye,
+   its crisp cut corners and its radar target.
    ======================================================== */
+:root {
+  --logo-sweep: linear-gradient(100deg, #184890 0%, #1860a8 40%, #217a8c 78%, #78c090 100%);
+  --cut: 10px;
+}
 
-button:not(.unstyled):not([data-unstyled]):not(.leaflet-control a) {
+@layer base {
+  button {
+    cursor: pointer;
+    font-weight: 600;
+  }
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #48c0c0;
+  outline-offset: -3px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Cut corners, top left and bottom right */
+button:not(.logo-tab) {
+  border-radius: 0;
+}
+
+/* Words and background must change together: a slow fade hides the words */
+button,
+button * {
+  transition-property: transform, box-shadow, opacity;
+}
+
+@supports (corner-shape: bevel) {
+  button:not(.logo-tab):not(.leaflet-control *) {
+    corner-shape: bevel;
+    border-radius: var(--cut) 0 var(--cut) 0;
+  }
+  .glass-card button {
+    --cut: 9px;
+  }
+}
+
+@supports not (corner-shape: bevel) {
+  button:not(.logo-tab) {
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  }
+}
+
+/* Main actions carry the logo's colours */
+button.bg-sky-600 {
+  background-image: linear-gradient(100deg, #184890, #1860a8 55%, #217a8c);
+  border-color: transparent;
+}
+
+button.bg-sky-600:hover {
+  background-image: linear-gradient(100deg, #12305f, #184890 55%, #1d676f);
+}
+
+/* Tabs: the pointed outline of the logo's eye */
+.logo-tab {
   position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.625rem;
-  font-family: var(--font-sans);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  user-select: none;
-  isolation: isolate;
-  background: linear-gradient(180deg, #1e2638 0%, #111726 50%, #0b0f19 100%);
-  color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
-    0 2px 5px rgba(0, 0, 0, 0.35),
-    0 0 0 1px rgba(0, 0, 0, 0.4);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 0;
+  clip-path: polygon(0 50%, 14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%);
+  color: #334155;
 }
 
-/* Metallic specular reflection sheen */
-button:not(.unstyled):not([data-unstyled]):not(.leaflet-control a)::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -130%;
-  width: 60%;
-  height: 100%;
-  background: linear-gradient(
-    105deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.05) 20%,
-    rgba(255, 255, 255, 0.32) 50%,
-    rgba(255, 255, 255, 0.05) 80%,
-    transparent 100%
-  );
-  transform: skewX(-22deg);
-  pointer-events: none;
-  transition: left 0.65s cubic-bezier(0.16, 1, 0.3, 1);
-  z-index: 1;
+.logo-tab:hover {
+  background-color: #d9e9f8;
+  color: #12305f;
 }
 
-button:not(.unstyled):not([data-unstyled]):not(.leaflet-control a):hover::before {
-  left: 190%;
-}
-
-button:not(.unstyled):not([data-unstyled]):not(.leaflet-control a):hover {
-  background: linear-gradient(180deg, #2b364e 0%, #161e31 50%, #0f1522 100%);
-  border-color: rgba(2, 132, 199, 0.55);
+.logo-tab[aria-current='page'] {
+  background-color: #184890;
+  background-image: var(--logo-sweep);
   color: #ffffff;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 4px 14px rgba(0, 0, 0, 0.45),
-    0 0 14px rgba(2, 132, 199, 0.35);
-  transform: translateY(-1px);
 }
 
-button:not(.unstyled):not([data-unstyled]):not(.leaflet-control a):active {
-  background: linear-gradient(180deg, #090d15 0%, #0f1524 50%, #151e32 100%);
-  border-color: #0284c7;
-  color: #38bdf8;
-  box-shadow: 
-    inset 0 2px 5px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 0 16px rgba(2, 132, 199, 0.4);
-  transform: translateY(1px) scale(0.985);
+/* The open tab's icon sits in the radar target */
+.logo-tab-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: #1860a8;
 }
 
-/* Primary Cobalt / Cyan Anti-Metal Action */
-button[class*="bg-sky"], button[class*="bg-primary"], button[class*="bg-blue"], .btn-anti-metal-primary {
-  background: linear-gradient(180deg, #0284c7 0%, #0369a1 50%, #075985 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.32) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
-    0 4px 14px rgba(2, 132, 199, 0.4),
-    0 0 0 1px rgba(2, 132, 199, 0.4) !important;
+.logo-tab[aria-current='page'] .logo-tab-icon {
+  border-radius: 50%;
+  color: #ffffff;
+  background: radial-gradient(circle, transparent 11px, rgba(255, 255, 255, 0.9) 11.5px, rgba(255, 255, 255, 0.9) 13px, transparent 13.5px);
 }
 
-button[class*="bg-sky"]:hover, button[class*="bg-primary"]:hover, button[class*="bg-blue"]:hover, .btn-anti-metal-primary:hover {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 50%, #0369a1 100%) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 6px 20px rgba(2, 132, 199, 0.55),
-    0 0 22px rgba(56, 189, 248, 0.45) !important;
+/* Labels are blocks, not pills */
+.rounded,
+.rounded-full.w-7.h-4,
+.rounded-full.w-7.h-4 > span,
+.rounded-full[class*='px-'] {
+  border-radius: 0;
 }
 
-/* Anodized Crimson / Danger Alert Variant */
-button[class*="bg-red"], button[class*="bg-rose"], .btn-anti-metal-danger {
-  background: linear-gradient(180deg, #e11d48 0%, #be123c 50%, #881337 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.3) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
-    0 4px 14px rgba(225, 29, 72, 0.4) !important;
+/* Status points: a small ringed target in place of the glow */
+.rounded-full:is(.w-1\.5, .w-2, .w-2\.5):is(.h-1\.5, .h-2, .h-2\.5):not(button *) {
+  border-radius: 0;
+  rotate: 45deg;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  flex: none;
+  animation: none;
 }
 
-button[class*="bg-red"]:hover, button[class*="bg-rose"]:hover, .btn-anti-metal-danger:hover {
-  background: linear-gradient(180deg, #f43f5e 0%, #e11d48 50%, #be123c 100%) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 6px 18px rgba(225, 29, 72, 0.55) !important;
+/* Opening: the logo grows, then the view flies through its eye */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #ffffff 0%, #eef5fc 55%, #b5d3f0 100%);
+  animation: splash-out 0.7s ease-in 2.5s forwards;
 }
 
-/* Anodized Emerald / Success / Good AQI Variant */
-button[class*="bg-emerald"], button[class*="bg-green"], .btn-anti-metal-success {
-  background: linear-gradient(180deg, #059669 0%, #047857 50%, #064e3b 100%) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.3) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
-    0 4px 14px rgba(5, 150, 105, 0.4) !important;
+.splash-stage {
+  position: relative;
+  width: min(72vw, 460px);
+  /* The pupil of the logo's eye */
+  transform-origin: 48.8% 42.6%;
+  animation: splash-dive 0.9s cubic-bezier(0.7, 0, 0.9, 0.4) 2.3s forwards;
 }
 
-/* Subtle / Ghost / Toolbar Variant */
-button[class*="bg-slate-100"], button[class*="bg-gray-100"], button[class*="bg-slate-50"], .btn-anti-metal-subtle {
-  background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%) !important;
-  color: #1e293b !important;
-  border: 1px solid rgba(148, 163, 184, 0.45) !important;
-  box-shadow: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.15),
-    0 2px 4px rgba(15, 23, 42, 0.08) !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+.splash-stage img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: splash-grow 2.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-button[class*="bg-slate-100"]:hover, button[class*="bg-gray-100"]:hover, button[class*="bg-slate-50"]:hover, .btn-anti-metal-subtle:hover {
-  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 50%, #e2e8f0 100%) !important;
-  border-color: #0284c7 !important;
-  color: #0284c7 !important;
-  box-shadow: 
-    inset 0 1px 0 #ffffff,
-    0 4px 12px rgba(2, 132, 199, 0.18) !important;
+.splash-ring {
+  position: absolute;
+  left: 48.8%;
+  top: 42.6%;
+  width: 60%;
+  aspect-ratio: 1;
+  margin: -30% 0 0 -30%;
+  border: 2px solid #3090c0;
+  border-radius: 50%;
+  opacity: 0;
+  animation: splash-ring 1.9s ease-out 0.35s;
 }
 
+.splash-ring:nth-child(2) {
+  border-color: #48c0c0;
+  animation-delay: 0.7s;
+}
+
+.splash-ring:nth-child(3) {
+  border-color: #78c090;
+  animation-delay: 1.05s;
+}
+
+@keyframes splash-grow {
+  from { opacity: 0; transform: scale(0.25); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes splash-ring {
+  0% { opacity: 0; transform: scale(0.5); }
+  25% { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(3.6); }
+}
+
+@keyframes splash-dive {
+  to { transform: scale(16); }
+}
+
+@keyframes splash-out {
+  40% { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,5 +1,6 @@
 import React from 'react';
-import appLogo from '../assets/app-logo.webp';
+import { Bell, Box, BrainCircuit, CloudSun, FileText, Flame, FlaskConical, Gauge, HeartPulse, Satellite, Wind, ScrollText, ShieldCheck } from 'lucide-react';
+import appLogo from '../assets/app-logo-large.webp';
 
 interface SidebarProps {
   activeTab: string;
@@ -10,16 +11,16 @@ interface SidebarProps {
 }
 
 const tabs = [
-  { id: 'aqi', name: 'AQI Overview', icon: '🌍' },
-  { id: 'pollutants', name: 'Pollutant Maps', icon: '📊' },
-  { id: 'health', name: 'Health Impact', icon: '🏥' },
-  { id: 'hcho', name: 'HCHO Hotspots', icon: '🔥' },
-  { id: 'fire', name: 'Fire Correlation', icon: '🛰️' },
-  { id: 'transport', name: 'Transport Analysis', icon: '💨' },
-  { id: 'weather', name: 'Weather Dynamics', icon: '🌦️' },
-  { id: 'insights', name: 'AI Insights', icon: '🧠' },
-  { id: 'reports', name: 'Research Reports', icon: '📝' },
-  { id: 'pipeline', name: '3D Pipeline Twin', icon: '🛰️', badge: '3D' },
+  { id: 'aqi', name: 'AQI Overview', icon: Gauge },
+  { id: 'pollutants', name: 'Pollutant Maps', icon: FlaskConical },
+  { id: 'health', name: 'Health Impact', icon: HeartPulse },
+  { id: 'hcho', name: 'HCHO Hotspots', icon: Satellite },
+  { id: 'fire', name: 'Fire Correlation', icon: Flame },
+  { id: 'transport', name: 'Transport Analysis', icon: Wind },
+  { id: 'weather', name: 'Weather Dynamics', icon: CloudSun },
+  { id: 'insights', name: 'AI Insights', icon: BrainCircuit },
+  { id: 'reports', name: 'Research Reports', icon: FileText },
+  { id: 'pipeline', name: '3D Pipeline Twin', icon: Box, badge: '3D' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -56,30 +57,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* Brand Header */}
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src={appLogo}
-              alt="AeroVision Satellite Atmospheric Intelligence Platform Logo"
-              width="36"
-              height="36"
-              loading="eager"
-              decoding="async"
-              className="w-9 h-9 object-contain"
-            />
-            <div>
-              <span className="text-base font-heading font-bold text-slate-900 m-0 leading-none block">
-                AeroVision
-              </span>
-              <span className="text-[10px] text-sky-700 uppercase tracking-widest font-semibold block mt-0.5">
-                Atmospheric Intel
-              </span>
-            </div>
-          </div>
+          <img
+            src={appLogo}
+            alt="AeroVision: Precision Aerial Intelligence"
+            width="336"
+            height="270"
+            loading="eager"
+            decoding="async"
+            className="h-24 w-auto mx-auto"
+          />
         </div>
 
         {/* Primary Dashboards Nav */}
         <nav className="flex-1 px-3 py-3 space-y-1 overflow-y-auto" aria-label="Main analytical modules">
-          <div className="px-3 pb-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider font-heading">
+          <div className="px-3 pb-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider font-heading">
             Analytical Modules
           </div>
           {tabs.map((tab) => {
@@ -95,17 +86,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 key={tab.id}
                 onClick={() => handleNavClick(tab.id)}
-                className={`w-full min-h-[40px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150 cursor-pointer ${
-                  isActive
-                    ? 'bg-sky-50/80 border-l-3 border-sky-600 text-sky-900 font-semibold shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900 border-l-3 border-transparent'
-                }`}
+                className="logo-tab w-full min-h-[42px] flex items-center gap-2.5 px-5 py-1.5 text-[13px] font-semibold"
                 aria-current={isActive ? 'page' : undefined}
               >
-                <span className="text-sm" aria-hidden="true">{tab.icon}</span>
+                <span className="logo-tab-icon" aria-hidden="true"><tab.icon size={16} /></span>
                 <span className="truncate">{tab.name}</span>
                 {tab.badge && (
-                  <span className="ml-auto text-[9px] px-1.5 py-0.5 rounded-full bg-sky-500 text-white font-mono font-bold tracking-wider">
+                  <span className="ml-auto text-[11px] px-1.5 py-0.5 bg-white text-sky-900 font-mono font-bold tracking-wider">
                     {tab.badge}
                   </span>
                 )}
@@ -120,36 +107,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={onOpenAlertModal}
                 className="w-full min-h-[40px] py-2 px-3 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>🔔</span>
+                <Bell size={15} aria-hidden="true" />
                 <span>Subscribe to Alerts</span>
               </button>
             </div>
           )}
 
           {/* Secondary Legal & System Nav */}
-          <div className="pt-4 px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider font-heading">
+          <div className="pt-4 px-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider font-heading">
             Platform & Governance
           </div>
           <button
             onClick={() => handleNavClick('privacy')}
-            className={`w-full min-h-[38px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${
-              activeTab === 'privacy'
-                ? 'bg-sky-50 text-sky-800 font-semibold'
-                : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-900'
-            }`}
+            className="logo-tab w-full min-h-[40px] flex items-center gap-2.5 px-5 py-1.5 text-[13px] font-semibold"
+            aria-current={activeTab === 'privacy' ? 'page' : undefined}
           >
-            <span>🛡️</span>
+            <span className="logo-tab-icon" aria-hidden="true"><ShieldCheck size={16} /></span>
             <span>Privacy Policy</span>
           </button>
           <button
             onClick={() => handleNavClick('terms')}
-            className={`w-full min-h-[38px] flex items-center gap-3 px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${
-              activeTab === 'terms'
-                ? 'bg-sky-50 text-sky-800 font-semibold'
-                : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-900'
-            }`}
+            className="logo-tab w-full min-h-[40px] flex items-center gap-2.5 px-5 py-1.5 text-[13px] font-semibold"
+            aria-current={activeTab === 'terms' ? 'page' : undefined}
           >
-            <span>📜</span>
+            <span className="logo-tab-icon" aria-hidden="true"><ScrollText size={16} /></span>
             <span>Terms of Service</span>
           </button>
         </nav>
@@ -162,7 +143,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-slate-800 truncate leading-tight">ISRO SAC & CPCB Grid</p>
-              <span className="text-[10px] text-teal-700 flex items-center gap-1 font-medium mt-0.5">
+              <span className="text-[11px] text-teal-700 flex items-center gap-1 font-medium mt-0.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-500 animate-pulse"></span>
                 Telemetry Online
               </span>

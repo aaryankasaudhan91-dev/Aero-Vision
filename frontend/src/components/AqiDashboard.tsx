@@ -157,7 +157,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-sky-500 border-t-transparent ml-2"></span>
             )}
           </div>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-slate-600 text-sm mt-1">
             Real-time CPCB ground telemetry, Sentinel-5P multispectral estimation, and 3D spatial cartography.
           </p>
         </div>
@@ -177,7 +177,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-300 border border-sky-400/30">
+              <span className="text-[11px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-300 border border-sky-400/30">
                 Interactive 3D Digital Twin
               </span>
               <span className="text-xs text-sky-400 font-mono">5 Real-time Stages</span>
@@ -199,7 +199,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               window.location.hash = 'pipeline';
             }
           }}
-          className="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-md transition-all flex items-center gap-2 shrink-0 cursor-pointer hover:scale-[1.02]"
+          className="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-300 hover:bg-white text-sky-950 font-bold text-xs shadow-md transition-all flex items-center gap-2 shrink-0 cursor-pointer hover:scale-[1.02]"
         >
           <span>Launch 3D Pipeline</span>
           <span>→</span>
@@ -223,7 +223,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
         {/* Card 1: Average AQI */}
         <div className="glass-card card-3d p-5 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden group">
           <div className="flex justify-between items-center">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading">
               National Mean AQI
             </span>
             <span className="w-2 h-2 rounded-full bg-sky-500"></span>
@@ -236,7 +236,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               {metrics.category}
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span>📡</span> Average of all reporting stations
           </p>
         </div>
@@ -244,13 +244,13 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
         {/* Card 2: Maximum AQI */}
         <div className="glass-card card-3d p-5 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden group">
           <div className="flex justify-between items-center">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-rose-600 font-heading">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-rose-700 font-heading">
               Apex Spike Hotspot
             </span>
             <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
           </div>
           <div className="flex items-baseline gap-2 mt-3">
-            <span className="text-4xl font-extrabold text-rose-600 font-heading tracking-tight">
+            <span className="text-4xl font-extrabold text-rose-700 font-heading tracking-tight">
               {formatValue(metrics.max_aqi)}
             </span>
             {metrics.max_aqi !== null && (
@@ -259,7 +259,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span>⚠️</span> Highest station reading
           </p>
         </div>
@@ -267,7 +267,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
         {/* Card 3: Minimum AQI */}
         <div className="glass-card card-3d p-5 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden group">
           <div className="flex justify-between items-center">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-teal-700 font-heading">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-teal-700 font-heading">
               Clean Baseline Pocket
             </span>
             <span className="w-2 h-2 rounded-full bg-teal-500"></span>
@@ -282,7 +282,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               </span>
             )}
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span>🌿</span> Lowest recorded ambient index
           </p>
         </div>
@@ -290,7 +290,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
         {/* Card 4: Active Stations */}
         <div className="glass-card card-3d p-5 rounded-2xl border border-slate-200/90 shadow-xs relative overflow-hidden group">
           <div className="flex justify-between items-center">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500 font-heading">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-slate-600 font-heading">
               Monitored Stations
             </span>
             <span className="text-xs">🛰️</span>
@@ -303,7 +303,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               Live
             </span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-2 flex items-center gap-1">
+          <p className="text-[11px] text-slate-600 mt-2 flex items-center gap-1">
             <span>🟢</span> Active CPCB continuous ambient nodes
           </p>
         </div>
@@ -312,7 +312,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
       {/* Main 3D Cartography Map & Trend Panels */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main 3D Map Viewport (Takes 2 Columns) */}
-        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[420px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
+        <div className="lg:col-span-2 glass-card p-3 sm:p-4 rounded-2xl h-[640px] sm:h-[480px] lg:h-[560px] flex flex-col border border-slate-200/90 shadow-xs">
           <div className="flex justify-between items-center mb-3">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-sky-500"></span>
@@ -320,14 +320,14 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
                 Spatial Subcontinent Distribution
               </h3>
             </div>
-            <span className="text-[11px] font-mono text-slate-500">
+            <span className="text-[11px] font-mono text-slate-600">
               Model: Sentinel-5P + CPCB Hybrid
             </span>
           </div>
 
           <div className="flex-1 rounded-xl overflow-hidden relative border border-slate-100">
             <Suspense fallback={
-              <div className="w-full h-full min-h-[380px] bg-slate-100 flex flex-col items-center justify-center text-slate-400 gap-2">
+              <div className="w-full h-full min-h-[380px] bg-slate-100 flex flex-col items-center justify-center text-slate-600 gap-2">
                 <span className="text-2xl animate-spin">🛰️</span>
                 <span className="text-xs font-mono font-medium">Initializing Geospatial Cartography...</span>
               </div>
@@ -342,7 +342,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
 
         {/* Side Panel: Trends & Category Distribution (Code-Split) */}
         <Suspense fallback={
-          <div className="glass-card p-4 sm:p-5 rounded-2xl h-[400px] lg:h-[560px] flex flex-col justify-center items-center text-slate-400 gap-2 border border-slate-200/90 shadow-xs">
+          <div className="glass-card p-4 sm:p-5 rounded-2xl h-[400px] lg:h-[560px] flex flex-col justify-center items-center text-slate-600 gap-2 border border-slate-200/90 shadow-xs">
             <span className="text-2xl animate-pulse">📊</span>
             <span className="text-xs font-mono">Loading Analytical Charts...</span>
           </div>
@@ -358,7 +358,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
             <h3 className="text-sm font-heading font-bold text-slate-900">
               Live Ground Monitoring Stations ({stations.length})
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               CPCB Continuous Ambient Air Quality Monitoring Systems (CAAQMS)
             </p>
           </div>
@@ -370,7 +370,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-heading uppercase text-[10px] tracking-wider">
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-heading uppercase text-[11px] tracking-wider">
                 <th className="py-2.5 px-4">Station Name</th>
                 <th className="py-2.5 px-4">City</th>
                 <th className="py-2.5 px-4">State</th>
@@ -385,14 +385,14 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
                   <td className="py-2.5 px-4 font-medium text-slate-900">{stn.station_name}</td>
                   <td className="py-2.5 px-4 text-slate-600">{stn.city || '—'}</td>
                   <td className="py-2.5 px-4 text-slate-600">{stn.state || '—'}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-500">
+                  <td className="py-2.5 px-4 text-right font-mono text-slate-600">
                     {stn.latitude?.toFixed(2)}°, {stn.longitude?.toFixed(2)}°
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono font-bold text-slate-900">
                     {stn.aqi ?? 'N/A'}
                   </td>
                   <td className="py-2.5 px-4 text-center">
-                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${getAqiClass(stn.aqi || 0)}`}>
+                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getAqiClass(stn.aqi || 0)}`}>
                       {stn.aqi <= 50 ? 'Good' : stn.aqi <= 100 ? 'Satisfactory' : stn.aqi <= 200 ? 'Moderate' : stn.aqi <= 300 ? 'Poor' : stn.aqi <= 400 ? 'Very Poor' : 'Severe'}
                     </span>
                   </td>
@@ -400,7 +400,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
               ))}
               {stations.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                  <td colSpan={6} className="py-8 text-center text-slate-600">
                     No stations reporting for the chosen date or region.
                   </td>
                 </tr>

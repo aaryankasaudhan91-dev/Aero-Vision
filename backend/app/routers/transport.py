@@ -1,8 +1,10 @@
 """Transport API Router — Wind-based pollutant transport analysis."""
 
+import asyncio
 from fastapi import APIRouter, Query
 from typing import Optional
 from datetime import date
+from app.services.weather_feed import live_wind
 from app.services.transport_service import TransportService
 
 router = APIRouter()
@@ -16,6 +18,12 @@ async def get_transport_overview(
 ):
     """Get pollutant transport analysis overview."""
     return await transport_service.get_overview(date=date, source_region=source_region)
+
+
+@router.get("/wind-live")
+async def get_live_wind():
+    """Get the wind right now, over India and the countries and seas around it."""
+    return await asyncio.to_thread(live_wind)
 
 
 @router.get("/wind-vectors")

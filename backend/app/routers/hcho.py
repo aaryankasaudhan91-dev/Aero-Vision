@@ -36,6 +36,12 @@ async def get_hcho_concentrations(
     )
 
 
+@router.get("/readings")
+async def get_hcho_readings(date: Optional[date] = Query(None)):
+    """Get every satellite HCHO reading for the nearest date with data, for the map."""
+    return await hcho_service.get_readings(date=date)
+
+
 @router.get("/hotspots")
 async def get_hotspots(
     start_date: Optional[date] = Query(None),
