@@ -67,9 +67,9 @@ async def get_predictions(
 
 @router.get("/maps")
 async def get_aqi_maps(
-    map_type: str = Query("daily", enum=["daily", "weekly", "monthly"]),
+    map_type: str = Query("daily", json_schema_extra={"enum": ["daily", "weekly", "monthly"]}),
     date: Optional[date] = Query(None),
-    region_type: str = Query("india", enum=["india", "state", "district"]),
+    region_type: str = Query("india", json_schema_extra={"enum": ["india", "state", "district"]}),
     region_name: Optional[str] = Query(None),
 ):
     """Get pre-computed AQI maps for dashboard display."""
@@ -96,7 +96,7 @@ async def get_aqi_trends(
 
 @router.get("/pollutant-maps")
 async def get_pollutant_maps(
-    pollutant: str = Query(..., enum=["PM2.5", "NO2", "SO2", "CO", "O3"]),
+    pollutant: str = Query(..., json_schema_extra={"enum": ["PM2.5", "NO2", "SO2", "CO", "O3"]}),
     date: Optional[date] = Query(None),
 ):
     """Get individual pollutant concentration maps."""

@@ -17,7 +17,7 @@ async def get_weather_forecast(
     start_date: date = Query(..., description="Target date for the forecast (YYYY-MM-DD)"),
     variable: str = Query(
         "temperature_2m", 
-        enum=["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"],
+        json_schema_extra={"enum": ["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"]},
         description="The weather/climate variable to retrieve"
     ),
 ):
@@ -44,7 +44,7 @@ async def get_weather_forecast_commentary(
     start_date: date = Query(..., description="Target date for the forecast (YYYY-MM-DD)"),
     variable: str = Query(
         "temperature_2m", 
-        enum=["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"],
+        json_schema_extra={"enum": ["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"]},
         description="The weather/climate variable to analyze"
     ),
 ):
@@ -62,7 +62,7 @@ async def get_weather_forecast_trends(
     end_date: date = Query(..., description="End date for trends (YYYY-MM-DD)"),
     variable: str = Query(
         "temperature_2m",
-        enum=["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"],
+        json_schema_extra={"enum": ["temperature_2m", "relative_humidity", "wind_speed_10m", "pbl_height", "surface_pressure"]},
         description="The weather/climate variable to retrieve trends for"
     ),
 ):

@@ -29,7 +29,7 @@ async def get_live_wind():
 @router.get("/wind-vectors")
 async def get_wind_vectors(
     date: Optional[date] = Query(None),
-    level: str = Query("850hpa", enum=["surface", "850hpa"]),
+    level: str = Query("850hpa", json_schema_extra={"enum": ["surface", "850hpa"]}),
     bounds: Optional[str] = Query(None, description="lat_min,lon_min,lat_max,lon_max"),
 ):
     """Get real-time or historical wind vector field data for map visualization."""

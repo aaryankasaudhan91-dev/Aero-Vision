@@ -178,15 +178,15 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-sky-500/30 text-sky-300 border border-sky-400/30">
-                Interactive 3D Digital Twin
+                Interactive 3D Model
               </span>
-              <span className="text-xs text-sky-400 font-mono">5 Real-time Stages</span>
+              <span className="text-xs text-sky-400 font-mono">8 real steps</span>
             </div>
             <h2 className="text-base font-heading font-bold text-white mt-0.5">
-              Explore the AeroVision Atmospheric Processing Machine
+              See How AeroVision Works
             </h2>
             <p className="text-xs text-slate-300 mt-0.5 max-w-2xl">
-              Inspect how raw CPCB ground sensors & Sentinel-5P TROPOMI satellite feeds pass through AI transport physics, 3D cartography, and public health advisory algorithms.
+              Follow real data from the air stations and satellites, through our backend, to the maps you see here.
             </p>
           </div>
         </div>
@@ -201,7 +201,7 @@ export const AqiDashboard: React.FC<AqiDashboardProps> = ({ onNavigateTab }) => 
           }}
           className="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-300 hover:bg-white text-sky-950 font-bold text-xs shadow-md transition-all flex items-center gap-2 shrink-0 cursor-pointer hover:scale-[1.02]"
         >
-          <span>Launch 3D Pipeline</span>
+          <span>Open the 3D Model</span>
           <span>→</span>
         </button>
       </div>

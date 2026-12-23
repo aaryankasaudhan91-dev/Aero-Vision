@@ -13,7 +13,7 @@ fire_service = FireService()
 async def get_fire_overview(
     date: Optional[date] = Query(None),
     state: Optional[str] = Query(None),
-    source: Optional[str] = Query(None, enum=["MODIS", "VIIRS"]),
+    source: Optional[str] = Query(None, json_schema_extra={"enum": ["MODIS", "VIIRS"]}),
 ):
     """Get active fire overview."""
     return await fire_service.get_overview(date=date, state=state, source=source)
@@ -24,8 +24,8 @@ async def get_fire_records(
     start_date: Optional[date] = Query(None),
     end_date: Optional[date] = Query(None),
     state: Optional[str] = Query(None),
-    source: Optional[str] = Query(None, enum=["MODIS", "VIIRS"]),
-    fire_type: Optional[str] = Query(None, enum=["agricultural", "forest", "unknown"]),
+    source: Optional[str] = Query(None, json_schema_extra={"enum": ["MODIS", "VIIRS"]}),
+    fire_type: Optional[str] = Query(None, json_schema_extra={"enum": ["agricultural", "forest", "unknown"]}),
     min_frp: Optional[float] = Query(None),
     lat: Optional[float] = Query(None),
     lon: Optional[float] = Query(None),
@@ -45,7 +45,7 @@ async def get_fire_records(
 async def get_fire_hcho_correlation(
     region: Optional[str] = Query(None),
     state: Optional[str] = Query(None),
-    season: Optional[str] = Query(None, enum=["kharif", "rabi", "forest_fire", "annual"]),
+    season: Optional[str] = Query(None, json_schema_extra={"enum": ["kharif", "rabi", "forest_fire", "annual"]}),
 ):
     """Get fire-HCHO correlation analysis results."""
     return await fire_service.get_correlations(
@@ -70,7 +70,7 @@ async def get_fire_trends(
     start_date: date = Query(...),
     end_date: date = Query(...),
     state: Optional[str] = Query(None),
-    granularity: str = Query("daily", enum=["daily", "weekly", "monthly"]),
+    granularity: str = Query("daily", json_schema_extra={"enum": ["daily", "weekly", "monthly"]}),
 ):
     """Get fire count and FRP trends over time."""
     return await fire_service.get_trends(

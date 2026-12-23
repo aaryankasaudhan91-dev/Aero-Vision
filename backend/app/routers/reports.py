@@ -12,7 +12,7 @@ report_service = ReportService()
 
 @router.get("/")
 async def list_reports(
-    report_type: Optional[str] = Query(None, enum=["research_paper", "technical_report", "presentation"]),
+    report_type: Optional[str] = Query(None, json_schema_extra={"enum": ["research_paper", "technical_report", "presentation"]}),
     search: Optional[str] = Query(None),
     start_date: Optional[str] = Query(None),
     end_date: Optional[str] = Query(None),

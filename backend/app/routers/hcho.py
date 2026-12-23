@@ -13,7 +13,7 @@ hcho_service = HCHOService()
 async def get_hcho_overview(
     date: Optional[date] = Query(None),
     state: Optional[str] = Query(None),
-    season: Optional[str] = Query(None, enum=["kharif", "rabi", "forest_fire", "annual"]),
+    season: Optional[str] = Query(None, json_schema_extra={"enum": ["kharif", "rabi", "forest_fire", "annual"]}),
 ):
     """Get HCHO concentration overview."""
     return await hcho_service.get_overview(date=date, state=state, season=season)
@@ -46,10 +46,10 @@ async def get_hcho_readings(date: Optional[date] = Query(None)):
 async def get_hotspots(
     start_date: Optional[date] = Query(None),
     end_date: Optional[date] = Query(None),
-    method: Optional[str] = Query(None, enum=["dbscan", "getis_ord", "morans_i", "percentile"]),
-    season: Optional[str] = Query(None, enum=["kharif", "rabi", "forest_fire", "annual"]),
+    method: Optional[str] = Query(None, json_schema_extra={"enum": ["dbscan", "getis_ord", "morans_i", "percentile"]}),
+    season: Optional[str] = Query(None, json_schema_extra={"enum": ["kharif", "rabi", "forest_fire", "annual"]}),
     state: Optional[str] = Query(None),
-    period_type: Optional[str] = Query(None, enum=["daily", "weekly", "seasonal", "annual"]),
+    period_type: Optional[str] = Query(None, json_schema_extra={"enum": ["daily", "weekly", "seasonal", "annual"]}),
     min_hcho: Optional[float] = Query(None),
     limit: int = Query(200, le=2000),
 ):
@@ -75,7 +75,7 @@ async def get_hotspot_regions():
 
 @router.get("/hotspots/seasonal")
 async def get_seasonal_hotspots(
-    season: str = Query(..., enum=["kharif", "rabi", "forest_fire", "annual"]),
+    season: str = Query(..., json_schema_extra={"enum": ["kharif", "rabi", "forest_fire", "annual"]}),
     year: Optional[int] = Query(None),
 ):
     """Get seasonal aggregated hotspot maps."""

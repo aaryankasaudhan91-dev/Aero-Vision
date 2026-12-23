@@ -10,9 +10,9 @@ insights_service = InsightsService()
 
 @router.get("/")
 async def get_all_insights(
-    insight_type: Optional[str] = Query(None, enum=["aqi_trend", "hotspot", "fire_impact", "transport"]),
+    insight_type: Optional[str] = Query(None, json_schema_extra={"enum": ["aqi_trend", "hotspot", "fire_impact", "transport"]}),
     region: Optional[str] = Query(None),
-    severity: Optional[str] = Query(None, enum=["info", "warning", "critical"]),
+    severity: Optional[str] = Query(None, json_schema_extra={"enum": ["info", "warning", "critical"]}),
     limit: int = Query(20, le=100),
 ):
     """Get AI-generated scientific insights."""
