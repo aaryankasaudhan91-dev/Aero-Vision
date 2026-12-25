@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/repo-card.png" alt="AeroVision: Maps air quality across India from satellites and ground stations." width="100%" />
+</p>
+
 <h1 align="center">
   <br/>
   🛰️ AeroVision
